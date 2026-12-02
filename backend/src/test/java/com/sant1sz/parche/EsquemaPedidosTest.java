@@ -36,7 +36,7 @@ class EsquemaPedidosTest extends IntegracionTest {
             assertThat(falla(() -> d.sesion(negocio, mesa)))
                     .hasMessageContaining("uq_sesion_mesa_una_activa_por_mesa");
 
-            jdbc.update("update sesion_mesa set estado = 'CERRADA', cerrada_en = now() where id = ?", sesion);
+            jdbc.update("update sesion_mesa set estado = 'CERRADA', cerrada_en = now(), motivo_cierre = 'INACTIVIDAD' where id = ?", sesion);
             long nueva = d.sesion(negocio, mesa);
             assertThat(nueva).isNotEqualTo(sesion);
 
@@ -53,10 +53,15 @@ class EsquemaPedidosTest extends IntegracionTest {
         }
 
         @Test
-        @DisplayName("una sesión cerrada necesita la fecha de cierre")
+        @DisplayName("una sesión cerrada necesita la fecha y el motivo del cierre")
         void cerradaSinFecha() {
-            assertThat(falla(() -> jdbc.update("update sesion_mesa set estado = 'CERRADA' where id = ?", sesion)))
+            assertThat(falla(() -> jdbc.update(
+                    "update sesion_mesa set estado = 'CERRADA', motivo_cierre = 'MESERO' where id = ?", sesion)))
                     .hasMessageContaining("ck_sesion_mesa_cerrada");
+            assertThat(falla(() -> jdbc.update(
+                    "update sesion_mesa set estado = 'CERRADA', cerrada_en = now() where id = ?", sesion)))
+                    .as("y el motivo del cierre")
+                    .hasMessageContaining("ck_sesion_mesa_cerrada_con_motivo");
         }
 
         @Test
@@ -64,7 +69,7 @@ class EsquemaPedidosTest extends IntegracionTest {
         void cierraUsuarioDeOtroNegocio() {
             long meseroAjeno = d.usuario(d.negocio());
             assertThat(falla(() -> jdbc.update(
-                    "update sesion_mesa set estado = 'CERRADA', cerrada_en = now(), cerrada_por = ? where id = ?",
+                    "update sesion_mesa set estado = 'CERRADA', cerrada_en = now(), motivo_cierre = 'MESERO', cerrada_por = ? where id = ?",
                     meseroAjeno, sesion)))
                     .hasMessageContaining("fk_sesion_mesa_cerrada_por");
         }

@@ -1,6 +1,7 @@
 "use client";
 
 import { LogOut } from "lucide-react";
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Logotipo } from "@/components/Logotipo";
 import { ErrorApi } from "@/lib/api";
@@ -86,12 +87,20 @@ export function InicioPersonal() {
       <main className="flex flex-1 flex-col justify-center gap-3 px-5 py-6">
         <h1 className="text-display">Hola, {primerNombre}</h1>
         <p className="text-body text-ink-muted">
-          Ingresaste como {NOMBRE_DEL_ROL[usuario.rol].toLowerCase()} en {usuario.negocio.nombre}. Tu pantalla de
-          trabajo aparecerá aquí.
+          Ingresaste como {NOMBRE_DEL_ROL[usuario.rol].toLowerCase()} en {usuario.negocio.nombre}.
+          {usuario.rol === "COCINA" ? " La pantalla de la cocina aparecerá aquí." : " Desde aquí puedes ver las mesas abiertas."}
         </p>
       </main>
 
-      <footer className="px-5 pb-6">
+      <footer className="flex flex-col gap-3 px-5 pb-6 md:flex-row">
+        {(usuario.rol === "MESERO" || usuario.rol === "DUENO") && (
+          <Link
+            href="/personal/mesas"
+            className="flex h-14 w-full items-center justify-center rounded-lg bg-accent px-4 text-label text-on-accent md:w-auto"
+          >
+            Ver las mesas
+          </Link>
+        )}
         <button
           type="button"
           onClick={() => void cerrarSesion()}

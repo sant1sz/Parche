@@ -7,14 +7,20 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.Objects;
 
 /**
  * Persona de una mesa. En la fase 1 es anónima: su navegador guarda un token y aquí solo queda
- * el hash SHA-256 en hexadecimal. {@code orden} (1, 2, 3...) define su color en la interfaz.
+ * el hash SHA-256 en hexadecimal. {@code orden} (1, 2, 3...) es su orden de llegada.
+ *
+ * <p>Nace sin confirmar: sus pedidos no llegan a la cocina hasta que un mesero confirma que está en
+ * la mesa. El mesero también puede retirarlo; desde ese momento su token deja de valer.
  */
 @Entity
 @Table(name = "comensal")
 public class Comensal {
+
+    public static final int LONGITUD_MAXIMA_NOMBRE = 40;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -38,16 +44,57 @@ public class Comensal {
     @Column(name = "creado_en", nullable = false)
     private Instant creadoEn;
 
+    @Column(name = "confirmado_en")
+    private Instant confirmadoEn;
+
+    @Column(name = "confirmado_por")
+    private Long confirmadoPor;
+
+    @Column(name = "retirado_en")
+    private Instant retiradoEn;
+
+    @Column(name = "retirado_por")
+    private Long retiradoPor;
+
     protected Comensal() {
     }
 
-    public Comensal(Long idNegocio, Long idSesion, String nombre, short orden, String tokenHash) {
+    public Comensal(Long idNegocio, Long idSesion, String nombre, short orden, String tokenHash, Instant ahora) {
         this.idNegocio = idNegocio;
         this.idSesion = idSesion;
         this.nombre = nombre;
         this.orden = orden;
         this.tokenHash = tokenHash;
-        this.creadoEn = Instant.now();
+        this.creadoEn = ahora;
+    }
+
+    /** Un mesero confirma que la persona está en la mesa. Confirmar dos veces no cambia nada. */
+    public void confirmar(Long idUsuario, Instant ahora) {
+        Objects.requireNonNull(idUsuario, "Falta quién confirma.");
+        if (retirado()) {
+            throw new IllegalStateException("No se puede confirmar a alguien que ya no está en la mesa.");
+        }
+        if (!confirmado()) {
+            confirmadoEn = ahora;
+            confirmadoPor = idUsuario;
+        }
+    }
+
+    /** Un mesero indica que la persona no está en la mesa. Su token deja de valer. */
+    public void retirar(Long idUsuario, Instant ahora) {
+        Objects.requireNonNull(idUsuario, "Falta quién retira.");
+        if (!retirado()) {
+            retiradoEn = ahora;
+            retiradoPor = idUsuario;
+        }
+    }
+
+    public boolean confirmado() {
+        return confirmadoEn != null;
+    }
+
+    public boolean retirado() {
+        return retiradoEn != null;
     }
 
     public Long getId() {
@@ -76,5 +123,21 @@ public class Comensal {
 
     public Instant getCreadoEn() {
         return creadoEn;
+    }
+
+    public Instant getConfirmadoEn() {
+        return confirmadoEn;
+    }
+
+    public Long getConfirmadoPor() {
+        return confirmadoPor;
+    }
+
+    public Instant getRetiradoEn() {
+        return retiradoEn;
+    }
+
+    public Long getRetiradoPor() {
+        return retiradoPor;
     }
 }

@@ -1,0 +1,83 @@
+import { pedirApi } from "@/lib/api";
+import type { Tema } from "@/lib/tokens";
+
+// Mesa, comensales y sesión. El token del comensal vive en una cookie httpOnly (parche_comensal):
+// el navegador la envía solo y este código nunca la ve.
+
+export type NegocioResumen = {
+  id: number;
+  nombre: string;
+  barrio: string | null;
+  ciudad: string;
+  demo: boolean;
+  tema: Tema;
+};
+
+export type EstadoSesion = "ABIERTA" | "CUENTA_PEDIDA" | "CERRADA";
+
+export type Mesa = {
+  id: number;
+  numero: number;
+  cuentaPedida: boolean;
+  negocio: NegocioResumen;
+};
+
+export type SesionComensal = {
+  idSesion: number;
+  estado: EstadoSesion;
+  mesa: { id: number; numero: number };
+  negocio: NegocioResumen;
+  yo: { id: number; nombre: string; orden: number; confirmado: boolean };
+  comensales: { id: number; nombre: string; orden: number }[];
+};
+
+export type MesaPersonal = {
+  idSesion: number;
+  numeroMesa: number;
+  estado: EstadoSesion;
+  abiertaEn: string;
+  ultimaActividadEn: string;
+  revisar: boolean;
+  porConfirmar: number;
+  comensales: { id: number; nombre: string; orden: number; confirmado: boolean }[];
+};
+
+// Cliente
+
+export const obtenerMesa = (token: string) => pedirApi<Mesa>(`/mesas/${encodeURIComponent(token)}`);
+
+export const unirseALaMesa = (token: string, nombre: string) =>
+  pedirApi<SesionComensal>(`/mesas/${encodeURIComponent(token)}/comensales`, {
+    method: "POST",
+    body: JSON.stringify({ nombre }),
+  });
+
+export const miMesa = () => pedirApi<SesionComensal>("/comensal/yo");
+
+export const salirDeLaMesa = () => pedirApi<void>("/comensal/salir", { method: "POST" });
+
+// Personal
+
+export const mesasAbiertas = () => pedirApi<MesaPersonal[]>("/personal/mesas");
+
+export const confirmarComensales = (idSesion: number, comensales: number[]) =>
+  pedirApi<MesaPersonal>(`/personal/sesiones/${idSesion}/confirmar`, {
+    method: "POST",
+    body: JSON.stringify({ comensales }),
+  });
+
+export const retirarComensal = (idSesion: number, idComensal: number) =>
+  pedirApi<MesaPersonal>(`/personal/sesiones/${idSesion}/comensales/${idComensal}/retirar`, { method: "POST" });
+
+export const cerrarMesa = (idSesion: number) =>
+  pedirApi<void>(`/personal/sesiones/${idSesion}/cerrar`, { method: "POST" });
+
+/** "hace 5 min", "hace 2 h 10 min". */
+export function hace(fechaIso: string, ahora: number = Date.now()): string {
+  const minutos = Math.max(0, Math.floor((ahora - new Date(fechaIso).getTime()) / 60_000));
+  if (minutos < 1) return "hace un momento";
+  if (minutos < 60) return `hace ${minutos} min`;
+  const horas = Math.floor(minutos / 60);
+  const resto = minutos % 60;
+  return resto === 0 ? `hace ${horas} h` : `hace ${horas} h ${resto} min`;
+}

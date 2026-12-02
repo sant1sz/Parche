@@ -28,7 +28,10 @@ class GetSoloLecturaTest extends IntegracionTest {
     private static final Set<String> GET_DE_SOLO_LECTURA = Set.of(
             "/api/negocios/{id}/menu",
             "/api/mesas/{token}",
-            "/api/auth/yo");
+            "/api/auth/yo",
+            // Una sesión abandonada se trata como terminada al leer; solo se cierra al entrar (POST).
+            "/api/comensal/yo",
+            "/api/personal/mesas");
 
     @Autowired
     @Qualifier("requestMappingHandlerMapping")

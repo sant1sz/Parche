@@ -9,6 +9,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.Objects;
 
 /**
  * Visita de un grupo a una mesa. La base garantiza que haya a lo sumo una sesión no cerrada
@@ -44,30 +45,60 @@ public class SesionMesa {
     @Column(name = "cerrada_por")
     private Long cerradaPor;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "motivo_cierre", length = 20)
+    private MotivoCierre motivoCierre;
+
+    /** Último ingreso de un comensal o último cambio en un carrito o pedido de la sesión. */
+    @Column(name = "ultima_actividad_en", nullable = false)
+    private Instant ultimaActividadEn;
+
     protected SesionMesa() {
     }
 
-    public SesionMesa(Long idNegocio, Long idMesa) {
+    public SesionMesa(Long idNegocio, Long idMesa, Instant ahora) {
         this.idNegocio = idNegocio;
         this.idMesa = idMesa;
-        this.abiertaEn = Instant.now();
+        this.abiertaEn = ahora;
+        this.ultimaActividadEn = ahora;
     }
 
-    public void pedirCuenta() {
+    public void registrarActividad(Instant ahora) {
+        this.ultimaActividadEn = ahora;
+    }
+
+    public void pedirCuenta(Instant ahora) {
         if (estado != EstadoSesion.ABIERTA) {
             throw new IllegalStateException("Solo se puede pedir la cuenta de una sesión abierta.");
         }
         estado = EstadoSesion.CUENTA_PEDIDA;
-        cuentaPedidaEn = Instant.now();
+        cuentaPedidaEn = ahora;
+        ultimaActividadEn = ahora;
     }
 
-    public void cerrar(Long idUsuario) {
+    /** Una persona del personal cierra la mesa. */
+    public void cerrar(Long idUsuario, Instant ahora) {
+        Objects.requireNonNull(idUsuario, "Falta quién cierra la mesa.");
+        marcarCerrada(MotivoCierre.MESERO, ahora);
+        cerradaPor = idUsuario;
+    }
+
+    /** La sesión se cierra sola por inactividad (al escanear la mesa). */
+    public void cerrarPorInactividad(Instant ahora) {
+        marcarCerrada(MotivoCierre.INACTIVIDAD, ahora);
+    }
+
+    private void marcarCerrada(MotivoCierre motivo, Instant ahora) {
         if (estado == EstadoSesion.CERRADA) {
             throw new IllegalStateException("La sesión ya está cerrada.");
         }
         estado = EstadoSesion.CERRADA;
-        cerradaEn = Instant.now();
-        cerradaPor = idUsuario;
+        cerradaEn = ahora;
+        motivoCierre = motivo;
+    }
+
+    public boolean activa() {
+        return estado != EstadoSesion.CERRADA;
     }
 
     public Long getId() {
@@ -100,5 +131,13 @@ public class SesionMesa {
 
     public Long getCerradaPor() {
         return cerradaPor;
+    }
+
+    public MotivoCierre getMotivoCierre() {
+        return motivoCierre;
+    }
+
+    public Instant getUltimaActividadEn() {
+        return ultimaActividadEn;
     }
 }

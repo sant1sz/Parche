@@ -26,6 +26,8 @@ Este es un primer sistema, pequeño a propósito: colores en dos temas, tipograf
 - `accent-text` es el naranja cuando va como texto sobre el fondo (el logotipo, la palabra "tú"). En Día es más oscuro para que se lea.
 - `danger` es solo para errores (un formulario mal llenado, un pedido rechazado): texto o ícono sobre el fondo, siempre con un ícono y un mensaje que diga qué pasó y qué hacer. Nunca como relleno de botones ni para avisos que no son errores.
 - **Colores de comensal:** cada persona de la mesa tiene un color. "Tú" siempre es `accent`; el segundo, `comensal-2`; el tercero, `comensal-3`. Se usan como relleno de avatares y de las cantidades, con texto `on-accent`. Como texto de color solo en Noche. Para más de tres personas, repite la secuencia y apóyate en las iniciales: el color nunca es la única pista.
+- **Color y nombre van siempre juntos.** En el celular de cada comensal, él se ve en `accent` ("Tú") y ve a los demás, en su orden de llegada, en `comensal-2`, `comensal-3`, `comensal-2`… Como cada uno se ve a sí mismo en `accent`, el color de una persona cambia según quién mire: por eso nunca la identifica solo, y siempre va junto a su nombre o sus iniciales.
+- **En las vistas del personal** (mesero, cocina) los colores son fijos por orden de llegada a la mesa: el primero `accent`, el segundo `comensal-2`, el tercero `comensal-3`, y se repite. También van siempre con el nombre o las iniciales.
 
 ## Tipografía
 
@@ -52,6 +54,13 @@ Este es un primer sistema, pequeño a propósito: colores en dos temas, tipograf
 - **Categorías:** chips de 44 px de alto. El seleccionado tiene fondo `ink` y texto `on-ink`; los demás, fondo `surface`.
 - **Producto:** nombre en `heading`; debajo, precio y quién lo pidió en `small` `ink-muted`. A la derecha, el botón de agregar (`surface`) o la cantidad con el color de quien lo pidió.
 - **Pie:** total de la mesa en `small`; botón de ícono para llamar al mesero (`surface`) y la acción principal en `accent` con el monto de la parte propia.
+
+## Acciones en listas del personal
+
+- En las vistas del personal con varios elementos en la misma pantalla (por ejemplo, las mesas abiertas), `accent` no alcanza: es una sola acción principal por pantalla.
+- La **acción principal de cada elemento** (por ejemplo, "Confirmar a los 3") usa relleno `ink` con texto `on-ink`, `radius-lg` y al menos 44 px de alto.
+- Las **acciones secundarias o destructivas** del elemento ("Cerrar mesa", "Quitar") van en `surface` con texto `ink` y piden una **segunda confirmación en el mismo lugar**: "¿Cerrar la mesa 4?", con "Sí, cerrar" y "Cancelar".
+- `accent` sigue reservado para la única acción principal de la pantalla, si la hay.
 
 ## Implementación
 

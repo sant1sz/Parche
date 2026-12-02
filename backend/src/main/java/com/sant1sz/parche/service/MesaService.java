@@ -1,27 +1,231 @@
 package com.sant1sz.parche.service;
 
+import com.sant1sz.parche.config.ComensalActual;
 import com.sant1sz.parche.dto.MesaResponse;
 import com.sant1sz.parche.dto.NegocioResumenResponse;
+import com.sant1sz.parche.dto.SesionComensalResponse;
+import com.sant1sz.parche.exception.ComensalSinSesionException;
+import com.sant1sz.parche.exception.ConflictoException;
+import com.sant1sz.parche.exception.DatoInvalidoException;
 import com.sant1sz.parche.exception.RecursoNoEncontradoException;
+import com.sant1sz.parche.model.Comensal;
+import com.sant1sz.parche.model.EstadoSesion;
+import com.sant1sz.parche.model.Mesa;
+import com.sant1sz.parche.model.SesionMesa;
+import com.sant1sz.parche.repository.ComensalRepository;
 import com.sant1sz.parche.repository.MesaRepository;
+import com.sant1sz.parche.repository.SesionMesaRepository;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Locale;
+import java.util.Set;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * La mesa vista por los clientes: escanear el QR, entrar como comensal y recuperar el lugar.
+ *
+ * <p>Las sesiones abandonadas (ver {@link ReglasInactividad}) se cierran solas cuando alguien entra a
+ * la mesa. Las lecturas no cambian datos: una sesión abandonada simplemente se trata como terminada.
+ */
 @Service
 public class MesaService {
 
-    private final MesaRepository mesaRepository;
+    public static final int MAXIMO_COMENSALES = 20;
+    /** Personas sin confirmar a la vez: con una foto del QR no se puede llenar la mesa. */
+    public static final int MAXIMO_POR_CONFIRMAR = 10;
+    private static final String MESA_NO_ENCONTRADA = "No encontramos esta mesa. Pide ayuda al personal del lugar.";
+    private static final Locale ESPANOL = Locale.forLanguageTag("es-CO");
+    /** Partículas que van en minúscula en medio de un nombre, si se escribieron en minúscula. */
+    private static final Set<String> PARTICULAS = Set.of("de", "del", "la", "las", "los", "y", "e");
 
-    public MesaService(MesaRepository mesaRepository) {
-        this.mesaRepository = mesaRepository;
+    private final MesaRepository mesas;
+    private final SesionMesaRepository sesiones;
+    private final ComensalRepository comensales;
+    private final Clock reloj;
+
+    public MesaService(
+            MesaRepository mesas, SesionMesaRepository sesiones, ComensalRepository comensales, Clock reloj) {
+        this.mesas = mesas;
+        this.sesiones = sesiones;
+        this.comensales = comensales;
+        this.reloj = reloj;
+    }
+
+    /** Resultado de entrar a la mesa: el token (va en la cookie) y la mesa vista por el nuevo comensal. */
+    public record Ingreso(String token, SesionComensalResponse mesa) {
     }
 
     /** Resuelve el token del QR o NFC de una mesa. Las mesas o negocios inactivos no se encuentran. */
     @Transactional(readOnly = true)
     public MesaResponse obtenerPorToken(String token) {
-        return mesaRepository.buscarActivaPorToken(token)
-                .map(mesa -> new MesaResponse(NegocioResumenResponse.de(mesa.getNegocio()), mesa.getNumero()))
-                .orElseThrow(() -> new RecursoNoEncontradoException(
-                        "No encontramos esta mesa. Pide ayuda al personal del lugar."));
+        Mesa mesa = mesas.buscarActivaPorToken(token)
+                .orElseThrow(() -> new RecursoNoEncontradoException(MESA_NO_ENCONTRADA));
+        boolean cuentaPedida = sesionVigente(mesa.getId(), reloj.instant())
+                .map(sesion -> sesion.getEstado() == EstadoSesion.CUENTA_PEDIDA)
+                .orElse(false);
+        return new MesaResponse(mesa.getId(), mesa.getNumero(), cuentaPedida, NegocioResumenResponse.de(mesa.getNegocio()));
+    }
+
+    /**
+     * La persona entra a la mesa con su nombre: se une a la sesión vigente o abre una nueva. Si la
+     * sesión de la mesa estaba abandonada, la cierra por inactividad y abre otra.
+     */
+    @Transactional
+    public Ingreso unirse(String tokenMesa, String nombre) {
+        Instant ahora = reloj.instant();
+        Mesa mesa = mesas.buscarActivaPorToken(tokenMesa)
+                .orElseThrow(() -> new RecursoNoEncontradoException(MESA_NO_ENCONTRADA));
+        mesas.bloquear(mesa.getId());
+
+        SesionMesa sesion = sesiones.findFirstByIdMesaAndEstadoNot(mesa.getId(), EstadoSesion.CERRADA).orElse(null);
+        if (sesion != null && abandonada(sesion, ahora)) {
+            sesion.cerrarPorInactividad(ahora);
+            // Antes de abrir la nueva: la base admite una sola sesión sin cerrar por mesa.
+            sesiones.flush();
+            sesion = null;
+        }
+        if (sesion == null) {
+            sesion = sesiones.saveAndFlush(new SesionMesa(mesa.getNegocio().getId(), mesa.getId(), ahora));
+        }
+
+        String nombreLimpio = limpiarNombre(nombre);
+        if (comensales.countByIdSesionAndRetiradoEnIsNull(sesion.getId()) >= MAXIMO_COMENSALES) {
+            throw ConflictoException.mesaLlena(MAXIMO_COMENSALES);
+        }
+        if (comensales.countByIdSesionAndConfirmadoEnIsNullAndRetiradoEnIsNull(sesion.getId()) >= MAXIMO_POR_CONFIRMAR) {
+            throw ConflictoException.muchosPorConfirmar(MAXIMO_POR_CONFIRMAR);
+        }
+        short orden = (short) (comensales.ultimoOrden(sesion.getId()).intValue() + 1);
+        String token = TokensComensal.generar();
+        Comensal comensal = comensales.save(new Comensal(
+                sesion.getIdNegocio(), sesion.getId(), nombreLimpio, orden, TokensComensal.hash(token), ahora));
+        // Un ingreso extiende la sesión solo si el mesero ya confirmó a alguien en ella. Así, ingresos
+        // repetidos desde una foto del QR no mantienen viva una sesión que nadie confirmó: esa sesión
+        // se abandona 30 minutos después de abrirse (o de su última actividad real).
+        if (comensales.existsByIdSesionAndConfirmadoEnIsNotNullAndRetiradoEnIsNull(sesion.getId())) {
+            sesion.registrarActividad(ahora);
+        }
+
+        ComensalActual actual = new ComensalActual(
+                comensal.getId(), sesion.getId(), mesa.getId(), mesa.getNumero(), NegocioResumenResponse.de(mesa.getNegocio()));
+        return new Ingreso(token, vista(actual, sesion));
+    }
+
+    /**
+     * El comensal del token, si todavía tiene lugar: no fue retirado y su sesión sigue vigente. Si
+     * no, lanza {@link ComensalSinSesionException} con un mensaje neutro para la interfaz.
+     */
+    @Transactional(readOnly = true)
+    public ComensalActual autenticar(String token) {
+        if (token == null || token.isBlank()) {
+            throw ComensalSinSesionException.sinMesa();
+        }
+        Comensal comensal = comensales.findByTokenHash(TokensComensal.hash(token))
+                .filter(c -> !c.retirado())
+                .orElseThrow(ComensalSinSesionException::yaNoEstas);
+        SesionMesa sesion = sesiones.findById(comensal.getIdSesion()).orElseThrow(ComensalSinSesionException::yaNoEstas);
+        if (!sesion.activa()) {
+            throw ComensalSinSesionException.mesaCerrada();
+        }
+        if (abandonada(sesion, reloj.instant())) {
+            throw ComensalSinSesionException.mesaInactiva();
+        }
+        Mesa mesa = mesas.findById(sesion.getIdMesa()).orElseThrow(ComensalSinSesionException::yaNoEstas);
+        if (!mesa.isActiva() || !mesa.getNegocio().isActivo()) {
+            throw ComensalSinSesionException.mesaCerrada();
+        }
+        return new ComensalActual(
+                comensal.getId(), sesion.getId(), mesa.getId(), mesa.getNumero(), NegocioResumenResponse.de(mesa.getNegocio()));
+    }
+
+    @Transactional(readOnly = true)
+    public SesionComensalResponse vista(ComensalActual actual) {
+        SesionMesa sesion = sesiones.findById(actual.idSesion()).orElseThrow(ComensalSinSesionException::yaNoEstas);
+        return vista(actual, sesion);
+    }
+
+    private SesionComensalResponse vista(ComensalActual actual, SesionMesa sesion) {
+        var enLaMesa = comensales.findByIdSesionOrderByOrdenAsc(sesion.getId()).stream()
+                .filter(c -> !c.retirado())
+                .toList();
+        Comensal yo = enLaMesa.stream()
+                .filter(c -> c.getId().equals(actual.idComensal()))
+                .findFirst()
+                .orElseThrow(ComensalSinSesionException::yaNoEstas);
+        return new SesionComensalResponse(
+                sesion.getId(),
+                sesion.getEstado(),
+                new SesionComensalResponse.MesaResumen(actual.idMesa(), actual.numeroMesa()),
+                actual.negocio(),
+                new SesionComensalResponse.Yo(yo.getId(), yo.getNombre(), yo.getOrden(), yo.confirmado()),
+                enLaMesa.stream()
+                        .map(c -> new SesionComensalResponse.Persona(c.getId(), c.getNombre(), c.getOrden()))
+                        .toList());
+    }
+
+    /** La sesión no cerrada de la mesa, si no está abandonada. No cambia datos. */
+    private Optional<SesionMesa> sesionVigente(Long idMesa, Instant ahora) {
+        return sesiones.findFirstByIdMesaAndEstadoNot(idMesa, EstadoSesion.CERRADA)
+                .filter(sesion -> !abandonada(sesion, ahora));
+    }
+
+    private boolean abandonada(SesionMesa sesion, Instant ahora) {
+        boolean confirmada = comensales.existsByIdSesionAndConfirmadoEnIsNotNullAndRetiradoEnIsNull(sesion.getId());
+        return ReglasInactividad.abandonada(sesion, confirmada, ahora);
+    }
+
+    /** Sin espacios de sobra; los espacios internos repetidos quedan en uno. */
+    static String limpiarNombre(String nombre) {
+        String limpio = nombre == null ? "" : nombre.strip().replaceAll("\\s+", " ");
+        if (limpio.isEmpty()) {
+            throw new DatoInvalidoException("nombre", "Escribe tu nombre.");
+        }
+        // El límite se mide ya limpio: "Ana" con espacios alrededor es un nombre válido.
+        if (limpio.length() > Comensal.LONGITUD_MAXIMA_NOMBRE) {
+            throw new DatoInvalidoException(
+                    "nombre", "Tu nombre puede tener hasta " + Comensal.LONGITUD_MAXIMA_NOMBRE + " caracteres.");
+        }
+        return conMayusculaInicial(limpio);
+    }
+
+    /**
+     * Cada palabra escrita toda en minúscula pasa a empezar con mayúscula ("maría josé" → "María José",
+     * "ana-maría" → "Ana-María"), respetando tildes y la ñ. Una palabra que ya trae alguna mayúscula
+     * queda como está ("DJ", "McDonald"): fue a propósito.
+     *
+     * <p>Las partículas en medio del nombre (de, del, la, las, los, y, e) quedan en minúscula: "juan de
+     * la cruz" → "Juan de la Cruz". La primera palabra siempre lleva mayúscula, aunque sea una
+     * partícula: "de la torre" → "De la Torre".
+     */
+    static String conMayusculaInicial(String nombre) {
+        StringBuilder resultado = new StringBuilder(nombre.length());
+        String[] palabras = nombre.split(" ", -1);
+        for (int i = 0; i < palabras.length; i++) {
+            if (i > 0) {
+                resultado.append(' ');
+                if (PARTICULAS.contains(palabras[i])) {
+                    resultado.append(palabras[i]);
+                    continue;
+                }
+            }
+            String[] partes = palabras[i].split("-", -1);
+            for (int j = 0; j < partes.length; j++) {
+                if (j > 0) {
+                    resultado.append('-');
+                }
+                resultado.append(mayusculaInicialSiTodoEnMinuscula(partes[j]));
+            }
+        }
+        return resultado.toString();
+    }
+
+    private static String mayusculaInicialSiTodoEnMinuscula(String parte) {
+        if (parte.isEmpty() || !parte.equals(parte.toLowerCase(ESPANOL))) {
+            return parte;
+        }
+        int primera = parte.codePointAt(0);
+        return new String(Character.toChars(Character.toTitleCase(primera))) + parte.substring(Character.charCount(primera));
     }
 }

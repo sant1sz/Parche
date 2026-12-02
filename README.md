@@ -184,6 +184,21 @@ Sesión del personal. `ingresar` recibe `{ "correo", "contrasena" }`. Responde c
 }
 ```
 
+### Mesa y comensales
+
+El QR de cada mesa abre `/m/{token}` en la web.
+
+| Endpoint | Acceso | Qué hace |
+| --- | --- | --- |
+| `GET /api/mesas/{token}` | Público | Negocio, número de mesa y si la cuenta ya se pidió. No dice quién está en la mesa. |
+| `POST /api/mesas/{token}/comensales` | Público | Entra a la mesa con `{ "nombre" }`: se une a la sesión vigente o abre una nueva. Deja el token del comensal en la cookie `parche_comensal`. |
+| `GET /api/comensal/yo` | Cookie del comensal | Su mesa, él mismo (con `confirmado`) y quienes están con él. Sirve para recuperar el lugar al volver. |
+| `POST /api/comensal/salir` | Público | Borra la cookie en ese navegador ("No soy yo"). |
+| `GET /api/personal/mesas` | Mesero o dueño | Mesas abiertas de su negocio, con sus comensales y si llevan más de 2 horas sin actividad. |
+| `POST /api/personal/sesiones/{id}/confirmar` | Mesero o dueño | Confirma a los comensales indicados en `{ "comensales": [...] }`. |
+| `POST /api/personal/sesiones/{id}/comensales/{idComensal}/retirar` | Mesero o dueño | "No está en la mesa": su cookie deja de valer. |
+| `POST /api/personal/sesiones/{id}/cerrar` | Mesero o dueño | Cierra la mesa. |
+
 ### Errores
 
 Todos los errores usan el mismo cuerpo ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457), `application/problem+json`), con textos en español:
@@ -229,6 +244,23 @@ Con el perfil `demo` y `DEMO_CONTRASENA_PERSONAL` definida, al arrancar se crean
 
 Ninguna contraseña ni hash está en el repositorio. Si cambias la variable, el siguiente arranque actualiza el hash.
 
+## Sesión de mesa
+
+- **Entrar.** Al escanear el QR, la persona escribe su nombre y entra a la sesión vigente de la mesa, o abre una nueva.
+  - Si dos personas escanean a la vez, la fila de la mesa se bloquea, así que no se abren dos sesiones ni se repite el orden de llegada.
+  - Máximo 20 personas por mesa, y como mucho 10 esperando confirmación a la vez.
+  - El mesero confirma, quita y cierra con el mismo bloqueo de la fila de la mesa, así que esas acciones y los ingresos no se pisan entre sí.
+- **Recuperar el lugar.** El token del comensal vive en una cookie `httpOnly` de 12 horas: cerrar el navegador o cambiar de pestaña no lo saca de la mesa. En otro celular entra como alguien nuevo.
+- **Pedidos hechos desde fuera con una foto del QR.**
+  - Cada comensal nace **sin confirmar**, y sus pedidos no llegarán a la cocina hasta que un mesero confirme, en `/personal/mesas`, que está en la mesa.
+  - El mesero confirma a quienes ve en pantalla. Quien llegue después queda por confirmar.
+  - Si alguien no está en la mesa, el mesero lo quita y su cookie deja de valer de inmediato.
+- **Sesiones abandonadas.** Se evalúan cuando alguien escanea la mesa: una sesión sin ningún comensal confirmado y 30 minutos sin actividad, o con alguno confirmado y 3 horas sin actividad, se cierra sola (`INACTIVIDAD`) y se abre una nueva. Quien estaba en ella ve "Esta mesa estuvo mucho tiempo sin actividad" y puede volver a entrar.
+  - Actividad es una confirmación o retiro del mesero, un cambio en un carrito o pedido, o el ingreso de alguien a una mesa donde el mesero ya confirmó a alguien. Los ingresos a una mesa que nadie confirmó no la extienden: así, ingresos repetidos con una foto del QR no la mantienen abierta.
+  - El mesero tampoco ve las sesiones abandonadas.
+  - En `/personal/mesas` se marcan las mesas con más de 2 horas sin actividad.
+- **Cuenta pedida.** Con la cuenta pedida se puede entrar a la mesa (por ejemplo, para ver la parte propia) pero no pedir más.
+
 ## Base de datos y datos de ejemplo
 
 - El esquema se define **solo** con migraciones versionadas en `db/migration` (`V{n}__descripcion.sql`). Las migraciones ya aplicadas no se editan.
@@ -239,6 +271,7 @@ Ninguna contraseña ni hash está en el repositorio. Si cambias la variable, el 
 | --- | --- |
 | `V1__esquema_inicial.sql` | `negocio`, `usuario`, `mesa`, `categoria`, `producto` |
 | `V2__pedido_a_la_mesa.sql` | `sesion_mesa`, `comensal`, `pedido`, `item_pedido`, `pago`, `pago_comensal`, `qr_pago`; tema y datos de Bre-B en `negocio` |
+| `V3__confirmacion_y_actividad.sql` | Confirmación y retiro de comensales por el mesero; última actividad y motivo del cierre de cada sesión |
 
 - **Ningún dato mezcla negocios ni mesas.** Las llaves foráneas son compuestas: un ítem solo puede apuntar a un producto de su negocio, a un comensal de su misma sesión y a un pedido de ese mismo comensal.
 - **Una sesión por mesa.** Es la visita de un grupo, y cada mesa tiene a lo sumo una sesión sin cerrar.
@@ -269,19 +302,20 @@ cd backend
 .\mvnw.cmd verify
 ```
 
-Son pruebas de integración contra un PostgreSQL 18 real en Testcontainers, así que Docker tiene que estar corriendo. Cubren los endpoints del menú y de la mesa (éxito, 404, validaciones, negocios y mesas inactivos, aislamiento entre negocios), el cuerpo de error uniforme, el resultado de las migraciones, las restricciones del modelo de pedidos (una sesión por mesa, nada mezclado entre negocios ni mesas, límites del QR), los pagos que cubren a uno o varios comensales, y la sesión del personal (ingreso, renovación, vencimiento, límite de intentos y permisos por rol).
+Son pruebas de integración contra un PostgreSQL 18 real en Testcontainers, así que Docker tiene que estar corriendo. Cubren los endpoints del menú y de la mesa (éxito, 404, validaciones, negocios y mesas inactivos, aislamiento entre negocios), el cuerpo de error uniforme, el resultado de las migraciones, las restricciones del modelo de pedidos (una sesión por mesa, nada mezclado entre negocios ni mesas, límites del QR), los pagos que cubren a uno o varios comensales, la sesión del personal (ingreso, renovación, vencimiento, límite de intentos y permisos por rol) y la sesión de mesa (entrar, recuperar el lugar, escaneos simultáneos, confirmar, quitar, cerrar y cierres por inactividad).
 
 Para la web:
 
 ```powershell
 cd web
 npm run lint
+npm test        # pruebas con el ejecutor de Node, sin dependencias
 npm run build
 ```
 
 ## CI
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) corre en cada pull request y en cada push a `main`, con dos jobs: el backend (`./mvnw verify`, con Testcontainers) y la web (`npm ci`, verificación de tokens, lint y build).
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) corre en cada pull request y en cada push a `main`, con dos jobs: el backend (`./mvnw verify`, con Testcontainers) y la web (`npm ci`, verificación de tokens, lint, pruebas y build).
 
 ## Licencia
 

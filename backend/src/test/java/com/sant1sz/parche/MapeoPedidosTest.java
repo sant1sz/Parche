@@ -25,6 +25,7 @@ import com.sant1sz.parche.repository.ProductoRepository;
 import com.sant1sz.parche.repository.QrPagoRepository;
 import com.sant1sz.parche.repository.SesionMesaRepository;
 import jakarta.persistence.EntityManager;
+import java.time.Instant;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -72,9 +73,9 @@ class MapeoPedidosTest extends IntegracionTest {
         long mesero = d.usuario(negocio);
         Producto calentado = productos.findById(d.producto(negocio, 18_000)).orElseThrow();
 
-        SesionMesa sesion = sesiones.save(new SesionMesa(negocio, mesa));
+        SesionMesa sesion = sesiones.save(new SesionMesa(negocio, mesa, Instant.now()));
         Comensal ana = comensales.save(
-                new Comensal(negocio, sesion.getId(), "Ana", (short) 1, DatosDePrueba.hashAleatorio()));
+                new Comensal(negocio, sesion.getId(), "Ana", (short) 1, DatosDePrueba.hashAleatorio(), Instant.now()));
 
         ItemPedido item = items.save(new ItemPedido(negocio, sesion.getId(), ana.getId(), calentado, (short) 2, "Sin chorizo"));
         assertThat(item.enCarrito()).isTrue();
@@ -88,12 +89,12 @@ class MapeoPedidosTest extends IntegracionTest {
         Pedido pedido = pedidos.save(new Pedido(negocio, sesion.getId(), ana.getId()));
         item.enviar(pedido.getId(), calentado);
         pedido.cambiarEstado(EstadoPedido.EN_PREPARACION);
-        sesion.pedirCuenta();
+        sesion.pedirCuenta(Instant.now());
 
         Pago pago = pagos.save(Pago.confirmado(
                 negocio, sesion.getId(), ana.getId(), item.subtotal(), 3_600, MetodoPago.EFECTIVO, mesero));
         pagosComensal.save(new PagoComensal(pago, ana.getId()));
-        sesion.cerrar(mesero);
+        sesion.cerrar(mesero, Instant.now());
         em.flush();
         em.clear();
 
@@ -101,6 +102,7 @@ class MapeoPedidosTest extends IntegracionTest {
         assertThat(leida.getEstado()).isEqualTo(EstadoSesion.CERRADA);
         assertThat(leida.getCuentaPedidaEn()).isNotNull();
         assertThat(leida.getCerradaPor()).isEqualTo(mesero);
+        assertThat(leida.getMotivoCierre()).isEqualTo(com.sant1sz.parche.model.MotivoCierre.MESERO);
 
         ItemPedido itemLeido = items.findById(item.getId()).orElseThrow();
         assertThat(itemLeido.getIdPedido()).isEqualTo(pedido.getId());

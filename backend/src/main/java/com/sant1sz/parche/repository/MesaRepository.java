@@ -14,4 +14,11 @@ public interface MesaRepository extends JpaRepository<Mesa, Long> {
             where m.token = :token and m.activa = true and n.activo = true
             """)
     Optional<Mesa> buscarActivaPorToken(String token);
+
+    /**
+     * Bloquea la fila de la mesa (solo esa fila) hasta el fin de la transacción. Así, si dos personas
+     * escanean a la vez, no se abren dos sesiones ni se repite el orden de llegada.
+     */
+    @Query(value = "select id from mesa where id = :id for update", nativeQuery = true)
+    Long bloquear(Long id);
 }
