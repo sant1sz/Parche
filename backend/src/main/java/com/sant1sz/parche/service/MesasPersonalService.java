@@ -2,6 +2,7 @@ package com.sant1sz.parche.service;
 
 import com.sant1sz.parche.config.UsuarioAutenticado;
 import com.sant1sz.parche.dto.MesaPersonalResponse;
+import com.sant1sz.parche.dto.RetirarComensalRequest;
 import com.sant1sz.parche.exception.ConflictoException;
 import com.sant1sz.parche.exception.RecursoNoEncontradoException;
 import com.sant1sz.parche.model.Comensal;
@@ -128,15 +129,22 @@ public class MesasPersonalService {
 
     /** La persona no está en la mesa: su lugar deja de valer de inmediato. */
     @Transactional
-    public MesaPersonalResponse retirar(UsuarioAutenticado usuario, Long idSesion, Long idComensal, long totalPedidoVisto) {
+    public MesaPersonalResponse retirar(
+            UsuarioAutenticado usuario, Long idSesion, Long idComensal, RetirarComensalRequest visto) {
         SesionMesa sesion = sesionBloqueada(usuario, idSesion);
         Comensal comensal = comensales.findById(idComensal)
                 .filter(c -> c.getIdSesion().equals(sesion.getId()))
                 .orElseThrow(() -> new RecursoNoEncontradoException("Esa persona no está en esta mesa."));
-        // Con la mesa bloqueada nadie pide mientras tanto: si el monto no es el que vio el mesero (su
-        // pantalla se actualiza cada 15 s), no se quita sin que lo vea.
-        long totalPedido = totales(usuario, List.of(sesion.getId())).getOrDefault(comensal.getId(), Totales.CERO).pedido();
-        if (totalPedido != totalPedidoVisto) {
+        // Otro mesero ya la quitó: no hay nada que comparar, se responde con la mesa como está.
+        if (comensal.retirado()) {
+            return respuesta(usuario, sesion);
+        }
+        // Con la mesa bloqueada nadie pide ni confirma mientras tanto. Si lo que vio el mesero en el
+        // aviso ya no es así (su pantalla se actualiza cada 15 s), no se quita sin que lo vea.
+        Totales actuales = totales(usuario, List.of(sesion.getId())).getOrDefault(comensal.getId(), Totales.CERO);
+        if (actuales.pedido() != visto.totalPedido()
+                || actuales.carrito() != visto.totalCarrito()
+                || comensal.confirmado() != visto.confirmado()) {
             throw ConflictoException.montoDesactualizado(comensal.getNombre());
         }
         Instant ahora = reloj.instant();

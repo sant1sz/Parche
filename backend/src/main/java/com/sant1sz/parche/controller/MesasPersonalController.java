@@ -44,8 +44,9 @@ public class MesasPersonalController {
     }
 
     /**
-     * "No está en la mesa": su lugar deja de valer de inmediato. Lleva el monto de pedidos que vio el
-     * mesero; si cambió, responde 409 (MONTO_DESACTUALIZADO) y no quita a nadie.
+     * "No está en la mesa": su lugar deja de valer de inmediato. Lleva lo que vio el mesero en el aviso
+     * (pedidos, carrito y si estaba confirmada); si cambió, responde 409 (MONTO_DESACTUALIZADO) y no
+     * quita a nadie.
      */
     @PostMapping("/sesiones/{idSesion}/comensales/{idComensal}/retirar")
     public MesaPersonalResponse retirar(
@@ -53,7 +54,7 @@ public class MesasPersonalController {
             @PathVariable Long idSesion,
             @PathVariable Long idComensal,
             @Valid @RequestBody RetirarComensalRequest solicitud) {
-        return mesas.retirar(usuario, idSesion, idComensal, solicitud.totalPedido());
+        return mesas.retirar(usuario, idSesion, idComensal, solicitud);
     }
 
     @PostMapping("/sesiones/{idSesion}/cerrar")

@@ -21,7 +21,7 @@ public class ConflictoException extends RuntimeException {
 
     public static ConflictoException montoDesactualizado(String nombre) {
         return new ConflictoException("MONTO_DESACTUALIZADO",
-                "Lo que pidió " + nombre + " cambió mientras mirabas. Revisa el monto y vuelve a confirmar.");
+                "Lo de " + nombre + " cambió mientras mirabas. Revisa el aviso y vuelve a confirmar.");
     }
 
     public static ConflictoException listaDesactualizada() {

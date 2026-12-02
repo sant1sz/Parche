@@ -21,6 +21,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.servlet.http.Cookie;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -272,7 +273,7 @@ class PedidosComensalTest extends IntegracionTest {
         void quitarCancela() throws Exception {
             agregar(ana, calentado, 1, null);
             pedir(ana);
-            retirar(sesionDemo(UsuariosDemo.CORREO_MESERO), idAna, 18_000).andExpect(status().isOk());
+            retirar(sesionDemo(UsuariosDemo.CORREO_MESERO), idAna, 18_000, 0, false).andExpect(status().isOk());
 
             assertThat(jdbc.queryForList("select estado from pedido where id_comensal = ?", String.class, idAna))
                     .containsExactly("CANCELADO");
@@ -287,7 +288,7 @@ class PedidosComensalTest extends IntegracionTest {
             agregar(ana, calentado, 1, null);
             pedir(ana);
             agregar(ana, tinto, 1, null);
-            retirar(mesero, idAna, 18_000).andExpect(status().isOk());
+            retirar(mesero, idAna, 18_000, 3_500, true).andExpect(status().isOk());
 
             assertThat(jdbc.queryForList("select estado from pedido where id_comensal = ?", String.class, idAna))
                     .containsExactly("RECIBIDO");
@@ -331,23 +332,31 @@ class PedidosComensalTest extends IntegracionTest {
         }
 
         @Test
-        @DisplayName("si lo que pidió cambió desde que el mesero lo vio, no se quita y responde 409")
+        @DisplayName("si sus pedidos, su carrito o su confirmación cambiaron desde que el mesero los vio, no se quita")
         void quitarConMontoViejo() throws Exception {
             Cookie mesero = sesionDemo(UsuariosDemo.CORREO_MESERO);
             agregar(ana, calentado, 1, null);
             pedir(ana);
             agregar(ana, tinto, 1, null);
 
-            retirar(mesero, idAna, 0)
-                    .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.codigo").value("MONTO_DESACTUALIZADO"));
+            for (ResultActions viejo : List.of(
+                    retirar(mesero, idAna, 0, 3_500, false),        // no había visto el pedido
+                    retirar(mesero, idAna, 18_000, 0, false),       // no había visto el carrito
+                    retirar(mesero, idAna, 18_000, 3_500, true))) { // la creía confirmada
+                viejo.andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("MONTO_DESACTUALIZADO"));
+            }
             mockMvc.perform(post("/api/personal/sesiones/{id}/comensales/{c}/retirar", sesion, idAna).with(con(mesero)))
                     .andExpect(status().isBadRequest());
 
             // Nada cambió: sigue en la mesa, su pedido sigue retenido y su carrito, intacto.
             mesa(ana).andExpect(jsonPath("$.personas[0].pedidos[0].estado").value("RECIBIDO"))
                     .andExpect(jsonPath("$.personas[0].carrito.length()").value(1));
-            retirar(mesero, idAna, 18_000).andExpect(status().isOk());
+            retirar(mesero, idAna, 18_000, 3_500, false).andExpect(status().isOk());
+
+            // Otro mesero la quita de nuevo con lo que veía antes: ya no está, y no es un error.
+            retirar(mesero, idAna, 18_000, 3_500, false)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.comensales[?(@.id == %d)]".formatted(idAna)).isEmpty());
         }
 
         @Test
@@ -355,7 +364,7 @@ class PedidosComensalTest extends IntegracionTest {
         void quitarSinPedidosNoAparece() throws Exception {
             Cookie beto = unirse("Beto").getResponse().getCookie(CookiesComensal.NOMBRE);
             agregar(ana, calentado, 1, null);
-            retirar(sesionDemo(UsuariosDemo.CORREO_MESERO), idAna, 0).andExpect(status().isOk());
+            retirar(sesionDemo(UsuariosDemo.CORREO_MESERO), idAna, 0, 18_000, false).andExpect(status().isOk());
 
             mesa(beto)
                     .andExpect(jsonPath("$.personas.length()").value(1))
@@ -447,10 +456,11 @@ class PedidosComensalTest extends IntegracionTest {
                 .contentType(MediaType.APPLICATION_JSON).content("{\"comensales\": [" + comensal + "]}"));
     }
 
-    /** Quita a alguien; {@code visto} es el monto de pedidos que el mesero tenía en pantalla. */
-    private ResultActions retirar(Cookie personal, long comensal, long visto) throws Exception {
+    /** Quita a alguien con lo que el mesero tenía en el aviso: pedidos, carrito y si estaba confirmado. */
+    private ResultActions retirar(Cookie personal, long comensal, long pedido, long carrito, boolean confirmado) throws Exception {
         return mockMvc.perform(post("/api/personal/sesiones/{id}/comensales/{c}/retirar", sesion, comensal).with(con(personal))
-                .contentType(MediaType.APPLICATION_JSON).content("{\"totalPedido\": " + visto + "}"));
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"totalPedido\": %d, \"totalCarrito\": %d, \"confirmado\": %b}".formatted(pedido, carrito, confirmado)));
     }
 
     private long producto(String nombre) {

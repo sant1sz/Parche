@@ -24,6 +24,8 @@ public interface ItemPedidoRepository extends JpaRepository<ItemPedido, Long> {
      *   <li>pedido: lo enviado y no cancelado, con el precio fijado al pedir;</li>
      *   <li>carrito: lo que no ha enviado, con el precio vigente del producto (como lo ve el cliente).</li>
      * </ul>
+     * Los joins también filtran por negocio: un pedido o un producto de otro negocio no se une (queda
+     * en null) y su ítem no suma en ninguna columna. No debería existir; si existiera, no se mezcla.
      */
     @Query("""
             select i.idComensal,
