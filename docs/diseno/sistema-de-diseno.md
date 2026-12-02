@@ -51,9 +51,9 @@ Este es un primer sistema, pequeño a propósito: colores en dos temas, tipograf
 ## Patrones del menú del cliente
 
 - **Encabezado:** logotipo a la izquierda; a la derecha, negocio, mesa y "Demo" en `small` `ink-muted`.
-- **Saludo:** "¿Qué pide el parche?" en `title`, en una línea. Debajo, en fila, los avatares de quienes están pidiendo en la mesa (36 px, que no se tocan) con el nombre al lado en `small` `ink-muted`.
+- **Saludo:** "¿Qué pide el parche?" en `title`, en una línea. Debajo, en fila, los avatares de quienes están pidiendo en la mesa (36 px, que no se tocan) con el nombre al lado en `small` `ink-muted`. El propio también lleva su inicial (en `accent`), y su nombre dice "(tú)". "Tú" dentro del avatar queda para los indicadores pequeños de las filas de productos.
 - **Primer vistazo:** en un iPhone (390 × 844, y también con las barras de Safari) el primer producto se ve completo sin hacer scroll. Encabezado, saludo, avatares y avisos van con poco espacio vertical entre sí.
-- **Categorías:** chips de 44 px de alto, fijos arriba al hacer scroll. El menú es una sola lista con una sección por categoría: tocar un chip lleva a su sección, y el seleccionado cambia solo al bajar. El seleccionado tiene fondo `ink` y texto `on-ink`; los demás, fondo `surface`.
+- **Categorías:** chips de 44 px de alto, fijos arriba al hacer scroll. La fila empieza y termina con el mismo margen lateral que los productos (`space-5`), también al desplazarla o al quedar fija. El menú es una sola lista con una sección por categoría: tocar un chip lleva a su sección, y el seleccionado cambia solo al bajar. El seleccionado tiene fondo `ink` y texto `on-ink`; los demás, fondo `surface`.
 - **Producto:** nombre en `heading`; debajo, precio y quién lo pidió en `small` `ink-muted`. A la derecha, el botón de agregar (`surface`) o la cantidad con el color de quien lo pidió.
 - **Producto agotado:** nombre en `ink-muted` y "Agotado", sin botón.
 - **Pie:** total de la mesa en `small`; botón "La mesa" (`surface`); botón de ícono para llamar al mesero (`surface`, cuando exista); y "Pedir" en `accent` con el total del carrito propio. Respeta el área segura del iPhone (`env(safe-area-inset-bottom)`).
@@ -63,6 +63,7 @@ Este es un primer sistema, pequeño a propósito: colores en dos temas, tipograf
 - En las vistas del personal con varios elementos en la misma pantalla (por ejemplo, las mesas abiertas), `accent` no alcanza: es una sola acción principal por pantalla.
 - La **acción principal de cada elemento** (por ejemplo, "Confirmar a los 3") usa relleno `ink` con texto `on-ink`, `radius-lg` y al menos 44 px de alto.
 - Las **acciones secundarias o destructivas** del elemento ("Cerrar mesa", "Quitar") van en `surface` con texto `ink` y piden una **segunda confirmación en el mismo lugar**: "¿Cerrar la mesa 4?", con "Sí, cerrar" y "Cancelar".
+- Si la acción tiene consecuencias de dinero, la segunda confirmación las dice con el monto, en un recuadro con borde `line` debajo del elemento. Por ejemplo, al quitar a alguien que ya pidió: "Juan tiene $23.000 en pedidos. Seguirán en la cuenta de la mesa."
 - `accent` sigue reservado para la única acción principal de la pantalla, si la hay.
 
 ## Implementación
