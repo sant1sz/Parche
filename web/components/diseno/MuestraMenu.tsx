@@ -3,7 +3,8 @@ import { Logotipo } from "@/components/Logotipo";
 import { formatearPesos } from "@/lib/formato";
 
 // Maqueta estática del menú del cliente para la página /diseno. Usa los patrones de
-// docs/diseno/sistema-de-diseno.md con datos simulados de Café La Ceiba. No es la pantalla real.
+// docs/diseno/sistema-de-diseno.md con datos simulados de Café La Ceiba. No es la pantalla real:
+// es inerte (sus botones no se pueden enfocar ni activar).
 
 type Comensal = { nombre: string; inicial: string; relleno: string };
 
@@ -30,12 +31,12 @@ const miParte = PRODUCTOS.reduce(
 
 export function MuestraMenu() {
   return (
-    <div className="mx-auto flex w-full max-w-[390px] flex-col gap-6 bg-ground px-5 py-6 text-ink">
+    <div inert className="mx-auto flex w-full max-w-[390px] flex-col gap-6 bg-ground px-5 py-6 text-ink">
       <header className="flex items-start justify-between gap-3">
         <Logotipo />
         <div className="flex flex-col items-end gap-1 text-right text-small text-ink-muted">
           <span>Café La Ceiba, mesa 4</span>
-          <span className="rounded-pill bg-surface px-2 text-label text-ink">Demo</span>
+          <span>Demo</span>
         </div>
       </header>
 
@@ -80,15 +81,24 @@ export function MuestraMenu() {
               <span className="text-heading">{p.nombre}</span>
               <span className="text-small text-ink-muted">
                 {formatearPesos(p.precio)}
-                {p.pedido && <span>, lo pidió {p.pedido.por === TU ? "tú" : p.pedido.por.nombre}</span>}
+                {p.pedido &&
+                  (p.pedido.por === TU ? (
+                    <span>
+                      , lo pediste <span className="text-accent-text">tú</span>
+                    </span>
+                  ) : (
+                    <span>, lo pidió {p.pedido.por.nombre}</span>
+                  ))}
               </span>
             </div>
             {p.pedido ? (
               <span
                 className={`flex size-11 shrink-0 items-center justify-center rounded-md text-label text-on-accent ${p.pedido.por.relleno}`}
-                aria-label={`${p.pedido.cantidad} en el pedido de ${p.pedido.por.nombre}`}
               >
-                {p.pedido.cantidad}
+                <span aria-hidden="true">{p.pedido.cantidad}</span>
+                <span className="sr-only">
+                  {p.pedido.cantidad} en el pedido de {p.pedido.por === TU ? "ti" : p.pedido.por.nombre}
+                </span>
               </span>
             ) : (
               <button

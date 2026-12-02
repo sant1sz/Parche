@@ -67,6 +67,7 @@ export default function PaginaDiseno() {
               <figcaption className="flex flex-col gap-1 border-b border-line px-5 py-4">
                 <span className="text-heading">{tema.name}</span>
                 <span className="text-small text-ink-muted">{DESCRIPCION_TEMA[tema.id]}</span>
+                <span className="text-small text-ink-muted">Maqueta de muestra: sus botones no responden.</span>
               </figcaption>
               <MuestraMenu />
             </figure>
