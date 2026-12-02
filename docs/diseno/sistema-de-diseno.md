@@ -51,7 +51,8 @@ Este es un primer sistema, pequeño a propósito: colores en dos temas, tipograf
 ## Patrones del menú del cliente
 
 - **Encabezado:** logotipo a la izquierda; a la derecha, negocio, mesa y "Demo" en `small` `ink-muted`.
-- **Saludo:** "¿Qué pide el parche?" en `display`, con los avatares de quienes están pidiendo en la mesa.
+- **Saludo:** "¿Qué pide el parche?" en `title`, en una línea. Debajo, en fila, los avatares de quienes están pidiendo en la mesa (36 px, que no se tocan) con el nombre al lado en `small` `ink-muted`.
+- **Primer vistazo:** en un iPhone (390 × 844, y también con las barras de Safari) el primer producto se ve completo sin hacer scroll. Encabezado, saludo, avatares y avisos van con poco espacio vertical entre sí.
 - **Categorías:** chips de 44 px de alto, fijos arriba al hacer scroll. El menú es una sola lista con una sección por categoría: tocar un chip lleva a su sección, y el seleccionado cambia solo al bajar. El seleccionado tiene fondo `ink` y texto `on-ink`; los demás, fondo `surface`.
 - **Producto:** nombre en `heading`; debajo, precio y quién lo pidió en `small` `ink-muted`. A la derecha, el botón de agregar (`surface`) o la cantidad con el color de quien lo pidió.
 - **Producto agotado:** nombre en `ink-muted` y "Agotado", sin botón.

@@ -127,9 +127,9 @@ export function MenuMesa({ negocio, numeroMesa, alTerminar, alSalir }: Props) {
       {/* Franja del área segura de arriba (barra de estado del iPhone): el menú no se ve pasar por detrás. */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-20 h-[env(safe-area-inset-top,0px)] bg-ground" />
       <div className="mx-auto flex w-full max-w-[480px] flex-1 flex-col pb-44">
-        <header className="flex items-start justify-between gap-3 px-5 pt-6">
+        <header className="flex items-start justify-between gap-3 px-5 pt-3">
           <Logotipo />
-          <div className="flex flex-col items-end gap-1 text-right text-small text-ink-muted">
+          <div className="flex flex-col items-end text-right text-small text-ink-muted">
             <span>
               {negocio.nombre}, mesa {numeroMesa}
             </span>
@@ -137,15 +137,16 @@ export function MenuMesa({ negocio, numeroMesa, alTerminar, alSalir }: Props) {
           </div>
         </header>
 
-        <section className="flex flex-col gap-4 px-5 pt-6" aria-labelledby="saludo">
-          <h1 id="saludo" className="text-display">
+        {/* Compacto: en el celular, el primer producto tiene que verse sin hacer scroll. */}
+        <section className="flex flex-col gap-3 px-5 pt-4" aria-labelledby="saludo">
+          <h1 id="saludo" className="text-title">
             ¿Qué pide el parche?
           </h1>
           <ul className="sin-barra -mx-5 flex gap-4 overflow-x-auto px-5" aria-label="Quiénes están en la mesa">
             {[yo, ...otros].map((p) => (
-              <li key={p.id} className="flex w-16 shrink-0 flex-col items-center gap-1 text-center">
-                <Avatar nombre={p.nombre} color={colorDe(p)} esYo={p.id === yo.id} />
-                <span className="w-full truncate text-small text-ink-muted">{p.id === yo.id ? `${p.nombre} (tú)` : p.nombre}</span>
+              <li key={p.id} className="flex max-w-40 shrink-0 items-center gap-2">
+                <Avatar nombre={p.nombre} color={colorDe(p)} esYo={p.id === yo.id} tamano="sm" />
+                <span className="truncate text-small text-ink-muted">{p.id === yo.id ? `${p.nombre} (tú)` : p.nombre}</span>
               </li>
             ))}
           </ul>
@@ -298,7 +299,7 @@ function Categorias({
 
   return (
     <>
-      <nav aria-label="Categorías" className="sticky top-[env(safe-area-inset-top,0px)] z-10 mt-6 bg-ground py-3">
+      <nav aria-label="Categorías" className="sticky top-[env(safe-area-inset-top,0px)] z-10 mt-2 bg-ground py-3">
         <ul ref={fila} className="sin-barra flex gap-2 overflow-x-auto px-5">
           {menu.categorias.map((c) => (
             <li key={c.id}>

@@ -48,14 +48,14 @@ export function MuestraMenu() {
         </div>
       </header>
 
-      <section className="flex flex-col gap-4" aria-label="Quién está pidiendo">
-        <p className="text-display">¿Qué pide el parche?</p>
+      <section className="flex flex-col gap-3" aria-label="Quién está pidiendo">
+        <p className="text-title">¿Qué pide el parche?</p>
         <ul className="flex gap-2">
           {COMENSALES.map((c) => (
             <li
               key={c.nombre}
               title={c.nombre}
-              className={`flex size-11 items-center justify-center rounded-pill text-label text-on-accent ${c.relleno}`}
+              className={`flex size-9 items-center justify-center rounded-pill text-label text-on-accent ${c.relleno}`}
             >
               <span aria-hidden="true">{c.inicial}</span>
               <span className="sr-only">{c.nombre}</span>

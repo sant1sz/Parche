@@ -38,11 +38,14 @@ type Props = {
   color: ColorComensal;
   /** "Tú" en vez de las iniciales, para el propio comensal. */
   esYo?: boolean;
-  tamano?: "md" | "lg";
+  /** sm (36 px) solo donde el avatar no se toca, como la fila del saludo del menú. */
+  tamano?: "sm" | "md" | "lg";
 };
 
+const MEDIDA = { sm: "size-9", md: "size-11", lg: "size-12" } as const;
+
 export function Avatar({ nombre, color, esYo = false, tamano = "md" }: Props) {
-  const medida = tamano === "lg" ? "size-12" : "size-11";
+  const medida = MEDIDA[tamano];
   return (
     <span
       className={`flex ${medida} shrink-0 items-center justify-center rounded-pill text-label text-on-accent ${RELLENO[color]}`}
