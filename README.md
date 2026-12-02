@@ -178,6 +178,25 @@ Todos los errores usan el mismo cuerpo ([RFC 9457](https://www.rfc-editor.org/rf
 ## Base de datos y datos de ejemplo
 
 - El esquema se define **solo** con migraciones versionadas en `db/migration` (`V{n}__descripcion.sql`). Las migraciones ya aplicadas no se editan.
+
+### Modelo de datos
+
+| Migración | Tablas |
+| --- | --- |
+| `V1__esquema_inicial.sql` | `negocio`, `usuario`, `mesa`, `categoria`, `producto` |
+| `V2__pedido_a_la_mesa.sql` | `sesion_mesa`, `comensal`, `pedido`, `item_pedido`, `pago`, `pago_comensal`, `qr_pago`; tema y datos de Bre-B en `negocio` |
+
+- **Ningún dato mezcla negocios ni mesas.** Las llaves foráneas son compuestas: un ítem solo puede apuntar a un producto de su negocio y a un comensal de su misma sesión.
+- **Una sesión por mesa.** Es la visita de un grupo, y cada mesa tiene a lo sumo una sesión sin cerrar.
+- **Comensales anónimos.** Cada persona de la mesa es anónima en la fase 1: su navegador guarda un token, y en la base solo queda el hash SHA-256. Su `orden` (1, 2, 3...) define su color.
+- **Carrito y pedidos.** Los ítems sin `id_pedido` son el carrito, que la mesa ve en vivo. Al enviarlos a la cocina se agrupan en un `pedido`, y cada ítem guarda el nombre y el precio de ese momento.
+- **Pagos.** Un pago lo hace un comensal y puede cubrir a uno o varios (`pago_comensal`): cada uno paga lo suyo, uno paga lo de otro o uno paga la mesa. Ningún comensal puede quedar cubierto por dos pagos. La propina es voluntaria y va aparte.
+- **Bre-B.** El negocio escribe su llave y sube la imagen del QR que le dio su banco (`qr_pago`: PNG, JPEG o WebP de hasta 1 MB). Café La Ceiba, al ser demo, no tiene ninguno de los dos.
+
+Las decisiones pendientes para los próximos bloques están en [`docs/pendientes.md`](docs/pendientes.md).
+
+### Datos de ejemplo
+
 - Los datos simulados de Café La Ceiba viven aparte, en `db/demo/R__demo_cafe_la_ceiba.sql`. Es una migración repetible de Flyway que se carga solo con el perfil `demo`.
 - Flyway la vuelve a ejecutar entera cada vez que cambia el archivo. Sus `INSERT` usan `ON CONFLICT DO NOTHING` por nombre (o por número y token, en las mesas), así que no duplica lo que sigue igual en la base. Pero si renombraste o borraste desde la aplicación un producto, una categoría o una mesa, **editar el archivo vuelve a insertar la fila original**, y los productos de una categoría renombrada dejan de insertarse.
 - Para volver a la demo original, reinicia la base local (borra todos sus datos):
@@ -196,7 +215,7 @@ cd backend
 .\mvnw.cmd verify
 ```
 
-Son pruebas de integración contra un PostgreSQL 18 real en Testcontainers, así que Docker tiene que estar corriendo. Cubren los dos endpoints (éxito, 404, validaciones, negocios y mesas inactivos, aislamiento entre negocios), el cuerpo de error uniforme y el resultado de las migraciones.
+Son pruebas de integración contra un PostgreSQL 18 real en Testcontainers, así que Docker tiene que estar corriendo. Cubren los dos endpoints (éxito, 404, validaciones, negocios y mesas inactivos, aislamiento entre negocios), el cuerpo de error uniforme, el resultado de las migraciones, las restricciones del modelo de pedidos (una sesión por mesa, nada mezclado entre negocios ni mesas, límites del QR) y los pagos que cubren a uno o varios comensales.
 
 Para la web:
 
