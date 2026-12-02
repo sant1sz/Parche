@@ -96,7 +96,8 @@ export function FormularioIngreso() {
       </Campo>
 
       {error && (
-        <div role="alert" className="flex items-start gap-3 rounded-md bg-surface p-4 text-body text-ink">
+        // Error sobre el fondo, en danger, siempre con ícono y mensaje (docs/diseno).
+        <div role="alert" className="flex items-start gap-3 text-body text-danger">
           <CircleAlert size={20} strokeWidth={2} aria-hidden="true" className="mt-0.5 shrink-0" />
           <p>{error}</p>
         </div>
@@ -131,7 +132,8 @@ function Campo({
       </label>
       {children}
       {error && (
-        <p id={`${id}-error`} className="text-small text-ink">
+        <p id={`${id}-error`} className="flex items-center gap-2 text-small text-danger">
+          <CircleAlert size={18} strokeWidth={2} aria-hidden="true" className="shrink-0" />
           {error}
         </p>
       )}

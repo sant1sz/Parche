@@ -1,3 +1,4 @@
+import { CircleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import { Logotipo } from "@/components/Logotipo";
 import { MuestraMenu } from "@/components/diseno/MuestraMenu";
@@ -128,6 +129,43 @@ export default function PaginaDiseno() {
               })}
             </tbody>
           </table>
+        </div>
+      </section>
+
+      <section aria-labelledby="errores" className="flex min-w-0 flex-col gap-6">
+        <div className="flex max-w-2xl flex-col gap-2">
+          <h2 id="errores" className="text-title">
+            Errores
+          </h2>
+          <p className="text-body text-ink-muted">
+            danger es solo para errores: texto o ícono sobre el fondo, siempre con un ícono y un mensaje que diga qué
+            pasó y qué hacer. Nunca como relleno de botones ni para avisos que no son errores.
+          </p>
+        </div>
+        <div className="grid gap-6 md:grid-cols-2">
+          {temas.map((tema) => (
+            <div
+              key={tema.id}
+              data-theme={tema.id}
+              className="flex min-w-0 flex-col gap-4 rounded-lg border border-line bg-ground p-5 text-ink"
+            >
+              <span className="text-small text-ink-muted">{tema.name}</span>
+              <div className="flex flex-col gap-2">
+                <span className="text-label">Correo</span>
+                <span className="flex h-12 items-center rounded-md border border-line bg-surface px-4 text-body text-ink-muted">
+                  mesero@cafelaceiba
+                </span>
+                <p className="flex items-center gap-2 text-small text-danger">
+                  <CircleAlert size={18} strokeWidth={2} aria-hidden="true" className="shrink-0" />
+                  Escribe un correo válido.
+                </p>
+              </div>
+              <p className="flex items-start gap-3 text-body text-danger">
+                <CircleAlert size={20} strokeWidth={2} aria-hidden="true" className="mt-0.5 shrink-0" />
+                La cocina no pudo recibir tu pedido. Revisa tu conexión y vuelve a enviarlo.
+              </p>
+            </div>
+          ))}
         </div>
       </section>
 
