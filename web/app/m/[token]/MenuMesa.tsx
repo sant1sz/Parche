@@ -698,7 +698,8 @@ function HojaLaMesa({
         {[yo, ...otros].map((persona) => (
           <section key={persona.id} className="flex flex-col gap-3" aria-label={persona.nombre}>
             <div className="flex items-center gap-3">
-              <Avatar nombre={persona.nombre} color={colorDe(persona)} esYo={persona.id === yo.id} />
+              {/* La inicial, como en el saludo: el nombre ya dice "(tú)" (docs/diseno, "Saludo"). */}
+              <Avatar nombre={persona.nombre} color={colorDe(persona)} />
               <div className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-heading">{persona.id === yo.id ? `${persona.nombre} (tú)` : persona.nombre}</span>
                 <span className="text-small text-ink-muted">

@@ -129,7 +129,7 @@ export function MesasAbiertas() {
         ) : (
           <ul className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
             {mesas.map((mesa) => (
-              <TarjetaMesa key={mesa.idSesion} mesa={mesa} alCambiar={reemplazar} alCerrar={quitar} />
+              <TarjetaMesa key={mesa.idSesion} mesa={mesa} alCambiar={reemplazar} alCerrar={quitar} alRecargar={cargar} />
             ))}
           </ul>
         )}
@@ -148,10 +148,13 @@ function TarjetaMesa({
   mesa,
   alCambiar,
   alCerrar,
+  alRecargar,
 }: {
   mesa: MesaPersonal;
   alCambiar: (m: MesaPersonal) => void;
   alCerrar: (idSesion: number) => void;
+  /** Vuelve a traer las mesas: por ejemplo, si el monto que se veía ya cambió. */
+  alRecargar: () => Promise<void>;
 }) {
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -165,6 +168,8 @@ function TarjetaMesa({
       setPreguntando(null);
     } catch (e) {
       setError(e instanceof ErrorApi ? e.message : "No pudimos hacerlo. Intenta de nuevo.");
+      // Lo que pidió la persona cambió: se trae el monto nuevo y la pregunta sigue abierta con él.
+      if (e instanceof ErrorApi && e.codigo === "MONTO_DESACTUALIZADO") void alRecargar();
     } finally {
       setOcupado(false);
     }
@@ -214,7 +219,7 @@ function TarjetaMesa({
               <button
                 type="button"
                 disabled={ocupado}
-                onClick={() => hacer(async () => alCambiar(await retirarComensal(mesa.idSesion, c.id)))}
+                onClick={() => hacer(async () => alCambiar(await retirarComensal(mesa.idSesion, c.id, c.totalPedido)))}
                 className="h-11 rounded-md bg-surface px-3 text-label"
               >
                 Sí, quitar
