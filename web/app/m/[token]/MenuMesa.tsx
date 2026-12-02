@@ -5,6 +5,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { Avatar, colorRelativo, type ColorComensal } from "@/components/Avatar";
 import { Hoja } from "@/components/Hoja";
 import { Logotipo } from "@/components/Logotipo";
+import { NotaItem } from "@/components/NotaItem";
 import { ErrorApi } from "@/lib/api";
 import { formatearPesos } from "@/lib/formato";
 import type { NegocioResumen } from "@/lib/mesa";
@@ -600,7 +601,7 @@ function HojaMiPedido({
                     <span className="text-heading">
                       {item.cantidad} × {item.nombre}
                     </span>
-                    {item.nota && <span className="text-small text-ink-muted">{item.nota}</span>}
+                    <NotaItem nota={item.nota} />
                   </div>
                   <span className="text-label">{formatearPesos(item.subtotal)}</span>
                 </div>
@@ -696,9 +697,11 @@ function Lineas({ items, tachado = false }: { items: ItemMesa[]; tachado?: boole
     <ul className={`flex flex-col gap-1 text-small ${tachado ? "text-ink-muted line-through" : ""}`}>
       {items.map((i) => (
         <li key={i.id} className="flex justify-between gap-3">
-          <span className="min-w-0">
-            {i.cantidad} × {i.nombre}
-            {i.nota && <span className="text-ink-muted">: {i.nota}</span>}
+          <span className="flex min-w-0 flex-col">
+            <span>
+              {i.cantidad} × {i.nombre}
+            </span>
+            <NotaItem nota={i.nota} />
           </span>
           <span className="shrink-0">{formatearPesos(i.subtotal)}</span>
         </li>
