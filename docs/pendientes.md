@@ -16,11 +16,14 @@ Decisiones tomadas para bloques futuros. Cuando un punto se implemente, se borra
 
 ## Fase 5 (despliegue)
 
+- **Límite de ingresos a una mesa por IP.** Hoy, con una foto del QR, alguien puede ocupar los 10 lugares por confirmar de una mesa (el mesero los quita, y la sesión se abandona a los 30 minutos). Con la IP real del cliente en el despliegue, limitar también los ingresos por IP.
 - **Demo pública: confirmar mesas.** Los comensales nacen sin confirmar y sus pedidos esperan al mesero. En la demo pública, confirmar las mesas automáticamente (solo en negocios demo) o darle al visitante un mesero de demostración para que vea los dos lados.
 
 - **IP real del cliente para el límite de intentos.** El rewrite de Next reenvía `/api/*` al backend sin agregar `X-Forwarded-For`, así que el backend solo ve la IP de la web. Por eso el límite por IP ignora las IP privadas y de loopback (son de un proxy) y hoy, en local, solo aplica el límite por correo. En el despliegue, el proxy de borde (balanceador o CDN) tiene que poner la IP real del cliente en `X-Forwarded-For`, y Tomcat tiene que confiar en él: si su IP no es privada, configurar `server.tomcat.remoteip.trusted-proxies`. Sin proxy de borde, un cliente podría enviar su propio `X-Forwarded-For` y saltarse el límite por IP (no el de correo).
 
 ## Después del piloto
+
+- **Índice duplicado en `comensal`.** V3 creó `ix_comensal_sesion (id_sesion)`, que ya cubre el índice único `(id_sesion, orden)` de V2. Quitarlo en una migración nueva (V3 ya está aplicada).
 
 - **Cierre automático programado.** Hoy una sesión abandonada se cierra cuando alguien vuelve a escanear la mesa. Más adelante, una tarea programada que cierre las sesiones sin actividad aunque nadie escanee.
 

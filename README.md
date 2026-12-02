@@ -248,14 +248,16 @@ Ninguna contraseña ni hash está en el repositorio. Si cambias la variable, el 
 
 - **Entrar.** Al escanear el QR, la persona escribe su nombre y entra a la sesión vigente de la mesa, o abre una nueva.
   - Si dos personas escanean a la vez, la fila de la mesa se bloquea, así que no se abren dos sesiones ni se repite el orden de llegada.
-  - Máximo 20 personas por mesa.
+  - Máximo 20 personas por mesa, y como mucho 10 esperando confirmación a la vez.
+  - El mesero confirma, quita y cierra con el mismo bloqueo de la fila de la mesa, así que esas acciones y los ingresos no se pisan entre sí.
 - **Recuperar el lugar.** El token del comensal vive en una cookie `httpOnly` de 12 horas: cerrar el navegador o cambiar de pestaña no lo saca de la mesa. En otro celular entra como alguien nuevo.
 - **Pedidos hechos desde fuera con una foto del QR.**
   - Cada comensal nace **sin confirmar**, y sus pedidos no llegarán a la cocina hasta que un mesero confirme, en `/personal/mesas`, que está en la mesa.
   - El mesero confirma a quienes ve en pantalla. Quien llegue después queda por confirmar.
   - Si alguien no está en la mesa, el mesero lo quita y su cookie deja de valer de inmediato.
-- **Sesiones abandonadas.** Se evalúan cuando alguien escanea la mesa: una sesión sin ningún comensal confirmado y 30 minutos sin actividad, o con alguno confirmado y 3 horas sin actividad, se cierra sola (`INACTIVIDAD`) y se abre una nueva.
-  - Actividad es el ingreso de un comensal o un cambio en un carrito o pedido.
+- **Sesiones abandonadas.** Se evalúan cuando alguien escanea la mesa: una sesión sin ningún comensal confirmado y 30 minutos sin actividad, o con alguno confirmado y 3 horas sin actividad, se cierra sola (`INACTIVIDAD`) y se abre una nueva. Quien estaba en ella ve "Esta mesa estuvo mucho tiempo sin actividad" y puede volver a entrar.
+  - Actividad es una confirmación o retiro del mesero, un cambio en un carrito o pedido, o el ingreso de alguien a una mesa donde el mesero ya confirmó a alguien. Los ingresos a una mesa que nadie confirmó no la extienden: así, ingresos repetidos con una foto del QR no la mantienen abierta.
+  - El mesero tampoco ve las sesiones abandonadas.
   - En `/personal/mesas` se marcan las mesas con más de 2 horas sin actividad.
 - **Cuenta pedida.** Con la cuenta pedida se puede entrar a la mesa (por ejemplo, para ver la parte propia) pero no pedir más.
 
@@ -307,12 +309,13 @@ Para la web:
 ```powershell
 cd web
 npm run lint
+npm test        # pruebas con el ejecutor de Node, sin dependencias
 npm run build
 ```
 
 ## CI
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) corre en cada pull request y en cada push a `main`, con dos jobs: el backend (`./mvnw verify`, con Testcontainers) y la web (`npm ci`, verificación de tokens, lint y build).
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) corre en cada pull request y en cada push a `main`, con dos jobs: el backend (`./mvnw verify`, con Testcontainers) y la web (`npm ci`, verificación de tokens, lint, pruebas y build).
 
 ## Licencia
 
