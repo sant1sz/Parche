@@ -4,11 +4,11 @@ Decisiones tomadas para bloques futuros. Cuando un punto se implemente, se borra
 
 ## Fase 1
 
-- **Bloques 5 y 7: pedidos de comensales sin confirmar.** Desde V3 cada comensal nace sin confirmar (`comensal.confirmado_en`) y el mesero lo confirma en `/personal/mesas`. Falta aplicarlo a los pedidos: se guardan, pero la cocina no los ve hasta que su comensal esté confirmado, y la web le avisa al cliente que su pedido espera al mesero.
-- **Bloque 5: actividad de la sesión.** Cada cambio en el carrito o en un pedido debe actualizar `sesion_mesa.ultima_actividad_en` (hoy solo la actualiza el ingreso de un comensal), para que una mesa que está pidiendo no se cierre por inactividad.
+- **Bloque 7: pedidos de comensales sin confirmar.** La cocina solo ve los pedidos de comensales confirmados (el criterio ya está en `ServicioPedidos.visibleParaLaCocina`, bloque 5). Ordenarlos por "visible desde" (cuando se confirmó al comensal), no por la hora de creación: si no, un pedido retenido aparecería como el más antiguo.
+- **Bloque 7: agrupar por mesa.** La cocina agrupa los pedidos por mesa, para que se vea que una mesa tiene varios pedidos y se puedan servir juntos.
 - **Bloque 9: reabrir la cuenta.** Con la cuenta pedida no se puede pedir más; el mesero podrá volver la sesión a abierta.
 - **Bloque 9: cerrar con consumo sin pagar.** Al cerrar una mesa, advertir si hay comensales con consumo que no está cubierto por un pago.
-- **Bloques 5 y 9: textos de las acciones.** Separar "Pedir" (enviar a la cocina) de "Pagar mi parte" (la cuenta), para no confundir los dos momentos.
+- **Bloque 9: "Pagar mi parte".** Es el texto de la acción de la cuenta; "Pedir" quedó para enviar el carrito a la cocina (docs/diseno, "Voz y textos").
 - **Bloque 9: cuándo está pagada la mesa.** Cuando todo comensal con consumo mayor que cero está cubierto por un pago. Quien no pidió nada (o solo productos de $0) no necesita pago y no bloquea el cierre; no se registran pagos de $0.
 - **Bloque 9: propina.** Mostrar el 10 % como sugerido y voluntario. Nunca se suma sin que el cliente lo elija. La columna `pago.propina` ya existe (V2).
 - **Bloque 9: Bre-B en la demo.** Café La Ceiba no tiene llave ni QR de Bre-B (`NULL`): la cuenta muestra un ejemplo marcado "Demo: no es una llave real", sin botón de copiar.

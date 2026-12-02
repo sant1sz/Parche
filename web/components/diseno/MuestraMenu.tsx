@@ -1,4 +1,4 @@
-import { Bell, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { Logotipo } from "@/components/Logotipo";
 import { formatearPesos } from "@/lib/formato";
 
@@ -16,19 +16,26 @@ const COMENSALES = [TU, MATEO, VALENTINA];
 
 const CATEGORIAS = ["Desayunos", "Almuerzos", "Bebidas calientes", "Bebidas frías", "Postres"];
 
-const PRODUCTOS: { nombre: string; precio: number; pedido?: { por: Comensal; cantidad: number } }[] = [
-  { nombre: "Calentado paisa", precio: 18000, pedido: { por: TU, cantidad: 1 } },
-  { nombre: "Huevos pericos con arepa", precio: 12000, pedido: { por: MATEO, cantidad: 1 } },
+type Producto = {
+  nombre: string;
+  precio: number;
+  /** Tu cantidad en el carrito. */
+  mio?: number;
+  /** Lo que eligieron los demás. */
+  otros?: { por: Comensal; cantidad: number }[];
+  agotado?: boolean;
+};
+
+const PRODUCTOS: Producto[] = [
+  { nombre: "Calentado paisa", precio: 18000, mio: 1 },
+  { nombre: "Huevos pericos con arepa", precio: 12000, otros: [{ por: MATEO, cantidad: 1 }] },
   { nombre: "Arepa de chócolo con quesito", precio: 11000 },
-  { nombre: "Desayuno La Ceiba", precio: 19000, pedido: { por: VALENTINA, cantidad: 1 } },
-  { nombre: "Changua", precio: 13000 },
+  { nombre: "Desayuno La Ceiba", precio: 19000, otros: [{ por: VALENTINA, cantidad: 1 }, { por: MATEO, cantidad: 1 }] },
+  { nombre: "Tamal antioqueño", precio: 16000, agotado: true },
 ];
 
-const totalMesa = PRODUCTOS.reduce((suma, p) => suma + (p.pedido ? p.precio * p.pedido.cantidad : 0), 0);
-const miParte = PRODUCTOS.reduce(
-  (suma, p) => suma + (p.pedido?.por === TU ? p.precio * p.pedido.cantidad : 0),
-  0,
-);
+const pedidoEnLaMesa = 31000;
+const miCarrito = PRODUCTOS.reduce((suma, p) => suma + (p.mio ?? 0) * p.precio, 0);
 
 export function MuestraMenu() {
   return (
@@ -76,64 +83,66 @@ export function MuestraMenu() {
         </ul>
       </nav>
 
-      <ul className="flex flex-col">
-        {PRODUCTOS.map((p) => (
-          <li key={p.nombre} className="flex items-center gap-3 border-b border-line py-4 last:border-b-0">
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <span className="text-heading">{p.nombre}</span>
-              <span className="text-small text-ink-muted">
-                {formatearPesos(p.precio)}
-                {p.pedido &&
-                  (p.pedido.por === TU ? (
-                    <span>
-                      , lo pediste <span className="text-accent-text">tú</span>
-                    </span>
-                  ) : (
-                    <span>, lo pidió {p.pedido.por.nombre}</span>
-                  ))}
-              </span>
-            </div>
-            {p.pedido ? (
-              <span
-                className={`flex size-11 shrink-0 items-center justify-center rounded-md text-label text-on-accent ${p.pedido.por.relleno}`}
-              >
-                <span aria-hidden="true">{p.pedido.cantidad}</span>
-                <span className="sr-only">
-                  {p.pedido.cantidad} en el pedido de {p.pedido.por === TU ? "ti" : p.pedido.por.nombre}
+      <section className="flex flex-col gap-2" aria-label="Desayunos">
+        <h3 className="text-title">Desayunos</h3>
+        <ul className="flex flex-col">
+          {PRODUCTOS.map((p) => (
+            <li key={p.nombre} className="flex items-center gap-3 border-b border-line py-4 last:border-b-0">
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className={`text-heading ${p.agotado ? "text-ink-muted" : ""}`}>{p.nombre}</span>
+                <span className="text-small text-ink-muted">{p.agotado ? "Agotado" : formatearPesos(p.precio)}</span>
+                {p.otros && (
+                  <span className="flex flex-wrap gap-2">
+                    {p.otros.map((o) => (
+                      <span key={o.por.nombre} className="flex items-center gap-1 text-small text-ink-muted">
+                        <span
+                          className={`flex size-6 items-center justify-center rounded-pill text-small text-on-accent ${o.por.relleno}`}
+                          aria-hidden="true"
+                        >
+                          {o.por.inicial}
+                        </span>
+                        <span>
+                          <span className="sr-only">{o.por.nombre}: </span>
+                          {o.cantidad}
+                        </span>
+                      </span>
+                    ))}
+                  </span>
+                )}
+              </div>
+              {p.agotado ? null : p.mio ? (
+                <span className="flex size-11 shrink-0 items-center justify-center rounded-md bg-accent text-label text-on-accent">
+                  <span aria-hidden="true">{p.mio}</span>
+                  <span className="sr-only">{p.mio} en tu carrito</span>
                 </span>
-              </span>
-            ) : (
-              <button
-                type="button"
-                disabled
-                aria-label={`Agregar ${p.nombre}`}
-                className="flex size-11 shrink-0 items-center justify-center rounded-md bg-surface text-ink"
-              >
-                <Plus size={20} strokeWidth={2} aria-hidden="true" />
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  aria-label={`Agregar ${p.nombre}`}
+                  className="flex size-11 shrink-0 items-center justify-center rounded-md bg-surface text-ink"
+                >
+                  <Plus size={20} strokeWidth={2} aria-hidden="true" />
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
 
-      <footer className="flex flex-col gap-3">
-        <p className="text-small text-ink-muted">Total de la mesa: {formatearPesos(totalMesa)}</p>
+      <footer className="flex flex-col gap-3 border-t border-line pt-4">
+        <p className="text-small text-ink-muted">Pedido en la mesa: {formatearPesos(pedidoEnLaMesa)}</p>
         <div className="flex gap-3">
-          <button
-            type="button"
-            disabled
-            aria-label="Llamar al mesero"
-            className="flex size-14 shrink-0 items-center justify-center rounded-lg bg-surface text-ink"
-          >
-            <Bell size={22} strokeWidth={2} aria-hidden="true" />
+          <button type="button" disabled className="h-14 shrink-0 rounded-lg bg-surface px-4 text-label text-ink">
+            La mesa
           </button>
           <button
             type="button"
             disabled
             className="flex h-14 flex-1 items-center justify-between rounded-lg bg-accent px-4 text-label text-on-accent"
           >
-            <span>Enviar mi parte</span>
-            <span>{formatearPesos(miParte)}</span>
+            <span>Pedir</span>
+            <span>{formatearPesos(miCarrito)}</span>
           </button>
         </div>
       </footer>

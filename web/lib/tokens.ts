@@ -70,7 +70,7 @@ export const colores = [
       "noche": "#FF7A4D",
       "dia": "#FF7A4D"
     },
-    "usage": "Relleno de la acción principal (Enviar mi parte), cantidades propias en el carrito y avatar de 'Tú'. Siempre con texto on-accent encima."
+    "usage": "Relleno de la acción principal (Pedir en el menú, Pagar mi parte en la cuenta), cantidades propias en el carrito y avatar de 'Tú'. Siempre con texto on-accent encima."
   },
   {
     "name": "on-accent",
