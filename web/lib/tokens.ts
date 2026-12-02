@@ -28,7 +28,7 @@ export const colores = [
     "name": "surface",
     "value": {
       "noche": "#24211E",
-      "dia": "#EFE9E1"
+      "dia": "#E6DDD1"
     },
     "usage": "Chips de categoría sin seleccionar, botones secundarios y de ícono (llamar al mesero, agregar)."
   },
