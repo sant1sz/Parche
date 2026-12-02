@@ -114,6 +114,8 @@ La web queda en `http://localhost:3000`. El sistema de diseño se ve en `http://
 
 La web reenvía `/api/*` al backend (`http://localhost:8080` por defecto). Si el backend está en otra dirección, crea `web/.env.local` con `API_URL=...`: Next lee las variables de su propia carpeta.
 
+Para probar desde el celular en la misma red Wi-Fi, abre la web con la IP del computador (en PowerShell, `ipconfig`, "Dirección IPv4"), por ejemplo `http://192.168.1.3:3000/m/...`. Antes agrega esa IP a `web/.env.local` con `DEV_ORIGENES=192.168.1.3` (varias, separadas por comas) y reinicia `npm run dev`. Sin esto, Next bloquea en desarrollo los recursos pedidos desde otro host y la página se queda en "Cargando…". Si el celular no conecta, revisa que el Firewall de Windows permita Node.js en redes privadas.
+
 ## Diseño
 
 La identidad visual vive en [`docs/diseno/`](docs/diseno/): [`sistema-de-diseno.md`](docs/diseno/sistema-de-diseno.md) tiene las reglas (voz, temas, color, tipografía, patrones) y [`tokens.json`](docs/diseno/tokens.json), los valores.

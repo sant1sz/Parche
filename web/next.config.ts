@@ -4,7 +4,18 @@ import type { NextConfig } from "next";
 // Si el backend no está en localhost:8080, defínela en web/.env.local.
 const API_URL = process.env.API_URL ?? "http://localhost:8080";
 
+// Solo en desarrollo: hosts desde los que se puede abrir `npm run dev` además de localhost, por
+// ejemplo la IP del computador en la red local para probar desde el celular. Next bloquea por
+// defecto los recursos de desarrollo pedidos desde otro host, y la página se queda en "Cargando...".
+// Se lee de DEV_ORIGENES (separados por comas) para no dejar IP fijas en el repositorio. Se aceptan
+// "192.168.1.3", "http://192.168.1.3:3000" o "*.ejemplo.dev": Next compara solo el nombre del host.
+const DEV_ORIGENES = (process.env.DEV_ORIGENES ?? "")
+  .split(/[,\s]+/)
+  .map((origen) => origen.replace(/^[a-z]+:\/\//i, "").replace(/[:/].*$/, ""))
+  .filter(Boolean);
+
 const nextConfig: NextConfig = {
+  allowedDevOrigins: DEV_ORIGENES,
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
