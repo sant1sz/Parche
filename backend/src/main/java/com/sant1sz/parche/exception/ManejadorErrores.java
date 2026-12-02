@@ -85,6 +85,23 @@ public class ManejadorErrores extends ResponseEntityExceptionHandler {
         return handleExceptionInternal(ex, cuerpo, new HttpHeaders(), HttpStatus.UNAUTHORIZED, request);
     }
 
+    @ExceptionHandler(ComensalSinSesionException.class)
+    ResponseEntity<Object> comensalSinSesion(ComensalSinSesionException ex, WebRequest request) {
+        ProblemDetail cuerpo = problema(HttpStatus.UNAUTHORIZED, ex.getCodigo(), ex.getMessage());
+        return handleExceptionInternal(ex, cuerpo, new HttpHeaders(), HttpStatus.UNAUTHORIZED, request);
+    }
+
+    @ExceptionHandler(ConflictoException.class)
+    ResponseEntity<Object> conflicto(ConflictoException ex, WebRequest request) {
+        ProblemDetail cuerpo = problema(HttpStatus.CONFLICT, ex.getCodigo(), ex.getMessage());
+        return handleExceptionInternal(ex, cuerpo, new HttpHeaders(), HttpStatus.CONFLICT, request);
+    }
+
+    @ExceptionHandler(DatoInvalidoException.class)
+    ResponseEntity<Object> datoInvalido(DatoInvalidoException ex, WebRequest request) {
+        return validacion(ex, List.of(new ErrorCampo(ex.getCampo(), ex.getMessage())), new HttpHeaders(), request);
+    }
+
     @ExceptionHandler(RecursoNoEncontradoException.class)
     ResponseEntity<Object> recursoNoEncontrado(RecursoNoEncontradoException ex, WebRequest request) {
         ProblemDetail cuerpo = problema(HttpStatus.NOT_FOUND, "RECURSO_NO_ENCONTRADO", ex.getMessage());

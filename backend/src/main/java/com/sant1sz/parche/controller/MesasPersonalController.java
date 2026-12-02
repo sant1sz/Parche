@@ -1,0 +1,59 @@
+package com.sant1sz.parche.controller;
+
+import com.sant1sz.parche.config.UsuarioAutenticado;
+import com.sant1sz.parche.dto.ConfirmarComensalesRequest;
+import com.sant1sz.parche.dto.MesaPersonalResponse;
+import com.sant1sz.parche.service.MesasPersonalService;
+import jakarta.validation.Valid;
+import java.util.List;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/** Las mesas abiertas del negocio, para meseros y dueños. */
+@RestController
+@RequestMapping("/api/personal")
+@PreAuthorize("hasAnyRole('MESERO', 'DUENO')")
+public class MesasPersonalController {
+
+    private final MesasPersonalService mesas;
+
+    public MesasPersonalController(MesasPersonalService mesas) {
+        this.mesas = mesas;
+    }
+
+    @GetMapping("/mesas")
+    public List<MesaPersonalResponse> mesas(@AuthenticationPrincipal UsuarioAutenticado usuario) {
+        return mesas.listar(usuario);
+    }
+
+    /** Confirma que estas personas están en la mesa: sus pedidos empiezan a llegar a la cocina. */
+    @PostMapping("/sesiones/{idSesion}/confirmar")
+    public MesaPersonalResponse confirmar(
+            @AuthenticationPrincipal UsuarioAutenticado usuario,
+            @PathVariable Long idSesion,
+            @Valid @RequestBody ConfirmarComensalesRequest solicitud) {
+        return mesas.confirmar(usuario, idSesion, solicitud.comensales());
+    }
+
+    /** "No está en la mesa": su lugar deja de valer de inmediato. */
+    @PostMapping("/sesiones/{idSesion}/comensales/{idComensal}/retirar")
+    public MesaPersonalResponse retirar(
+            @AuthenticationPrincipal UsuarioAutenticado usuario,
+            @PathVariable Long idSesion,
+            @PathVariable Long idComensal) {
+        return mesas.retirar(usuario, idSesion, idComensal);
+    }
+
+    @PostMapping("/sesiones/{idSesion}/cerrar")
+    public ResponseEntity<Void> cerrar(@AuthenticationPrincipal UsuarioAutenticado usuario, @PathVariable Long idSesion) {
+        mesas.cerrar(usuario, idSesion);
+        return ResponseEntity.noContent().build();
+    }
+}

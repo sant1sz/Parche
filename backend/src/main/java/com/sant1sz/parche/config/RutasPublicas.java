@@ -8,8 +8,9 @@ import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 
 /**
- * Rutas que no exigen sesión. En ellas además se ignora la cookie: una cookie vencida en el
- * navegador de un mesero no debe impedirle ver el menú público ni volver a ingresar o salir.
+ * Rutas que no exigen la sesión del personal. En ellas además se ignora esa cookie: una cookie
+ * vencida en el navegador de un mesero no debe impedirle ver el menú público ni volver a ingresar o
+ * salir. Las de {@code /api/comensal/**} exigen el token del comensal, que valida ResolvedorComensal.
  */
 public final class RutasPublicas {
 
@@ -22,6 +23,9 @@ public final class RutasPublicas {
             RUTAS.matcher(HttpMethod.HEAD, "/api/negocios/*/menu"),
             RUTAS.matcher(HttpMethod.GET, "/api/mesas/*"),
             RUTAS.matcher(HttpMethod.HEAD, "/api/mesas/*"),
+            RUTAS.matcher(HttpMethod.POST, "/api/mesas/*/comensales"),
+            // Lo del comensal no usa la sesión del personal: lo protege su propia cookie (ResolvedorComensal).
+            RUTAS.matcher("/api/comensal/**"),
             RUTAS.matcher("/error")));
 
     private RutasPublicas() {
