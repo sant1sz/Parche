@@ -15,6 +15,7 @@ import {
   type EstadoSesion,
   type MesaPersonal,
 } from "@/lib/mesa";
+import { avisoAlQuitar } from "@/lib/retirar";
 import { RUTA_INGRESO, RUTA_INICIO, usuarioActual, type UsuarioSesion } from "@/lib/sesion";
 
 const CADA = 15_000;
@@ -204,39 +205,57 @@ function TarjetaMesa({
       )}
 
       <ul className="flex flex-col">
-        {mesa.comensales.map((c) => (
-          <li key={c.id} className="flex items-center gap-3 border-b border-line py-3 last:border-b-0">
-            <Avatar nombre={c.nombre} color={colorFijo(c.orden)} />
-            <div className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-heading">{c.nombre}</span>
-              <span className="text-small text-ink-muted">{c.confirmado ? "Confirmado" : "Por confirmar"}</span>
-            </div>
-            {preguntando === c.id ? (
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={ocupado}
-                  onClick={() => hacer(async () => alCambiar(await retirarComensal(mesa.idSesion, c.id)))}
-                  className="h-11 rounded-md bg-surface px-3 text-label"
-                >
-                  Sí, quitar
-                </button>
-                <button type="button" onClick={() => setPreguntando(null)} className="h-11 rounded-md px-3 text-label text-ink-muted">
-                  No
-                </button>
-              </div>
-            ) : (
+        {mesa.comensales.map((c) => {
+          const aviso = preguntando === c.id ? avisoAlQuitar(c) : null;
+          // Segunda confirmación (docs/diseno, "Acciones en listas del personal"). Si ya pidió algo, antes
+          // se ve el monto y qué pasa con sus pedidos.
+          const confirmacion = (
+            <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() => setPreguntando(c.id)}
-                aria-label={`Quitar a ${c.nombre}: no está en la mesa`}
+                disabled={ocupado}
+                onClick={() => hacer(async () => alCambiar(await retirarComensal(mesa.idSesion, c.id)))}
                 className="h-11 rounded-md bg-surface px-3 text-label"
               >
-                Quitar
+                Sí, quitar
               </button>
-            )}
-          </li>
-        ))}
+              <button type="button" onClick={() => setPreguntando(null)} className="h-11 rounded-md px-3 text-label text-ink-muted">
+                No
+              </button>
+            </div>
+          );
+          return (
+            <li key={c.id} className="flex flex-col gap-3 border-b border-line py-3 last:border-b-0">
+              <div className="flex items-center gap-3">
+                <Avatar nombre={c.nombre} color={colorFijo(c.orden)} />
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate text-heading">{c.nombre}</span>
+                  <span className="text-small text-ink-muted">{c.confirmado ? "Confirmado" : "Por confirmar"}</span>
+                </div>
+                {preguntando !== c.id ? (
+                  <button
+                    type="button"
+                    onClick={() => setPreguntando(c.id)}
+                    aria-label={`Quitar a ${c.nombre}: no está en la mesa`}
+                    className="h-11 rounded-md bg-surface px-3 text-label"
+                  >
+                    Quitar
+                  </button>
+                ) : (
+                  aviso === null && confirmacion
+                )}
+              </div>
+              {aviso !== null && (
+                <div className="flex flex-col gap-3 rounded-md border border-line p-3">
+                  <p className="text-body" role="status">
+                    {aviso}
+                  </p>
+                  {confirmacion}
+                </div>
+              )}
+            </li>
+          );
+        })}
       </ul>
 
       {error && (

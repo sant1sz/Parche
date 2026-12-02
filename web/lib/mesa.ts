@@ -41,7 +41,8 @@ export type MesaPersonal = {
   porConfirmar: number;
   /** Pedidos que la cocina todavía no ve porque su comensal está sin confirmar. */
   pedidosPorConfirmar: number;
-  comensales: { id: number; nombre: string; orden: number; confirmado: boolean }[];
+  /** totalPedido: lo que ya pidió (enviado, sin cancelados), en pesos. */
+  comensales: { id: number; nombre: string; orden: number; confirmado: boolean; totalPedido: number }[];
 };
 
 // Cliente

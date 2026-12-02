@@ -12,6 +12,7 @@ import com.sant1sz.parche.model.Mesa;
 import com.sant1sz.parche.model.SesionMesa;
 import com.sant1sz.parche.repository.ComensalRepository;
 import com.sant1sz.parche.repository.MesaRepository;
+import com.sant1sz.parche.repository.ItemPedidoRepository;
 import com.sant1sz.parche.repository.PedidoRepository;
 import com.sant1sz.parche.repository.SesionMesaRepository;
 import jakarta.persistence.EntityManager;
@@ -40,6 +41,7 @@ public class MesasPersonalService {
     private final ComensalRepository comensales;
     private final MesaRepository mesas;
     private final PedidoRepository pedidos;
+    private final ItemPedidoRepository items;
     private final EntityManager em;
     private final Clock reloj;
 
@@ -48,12 +50,14 @@ public class MesasPersonalService {
             ComensalRepository comensales,
             MesaRepository mesas,
             PedidoRepository pedidos,
+            ItemPedidoRepository items,
             EntityManager em,
             Clock reloj) {
         this.sesiones = sesiones;
         this.comensales = comensales;
         this.mesas = mesas;
         this.pedidos = pedidos;
+        this.items = items;
         this.em = em;
         this.reloj = reloj;
     }
@@ -84,12 +88,14 @@ public class MesasPersonalService {
                 .findByIdSesionInAndEstado(activas.stream().map(SesionMesa::getId).toList(), EstadoPedido.RECIBIDO)
                 .stream()
                 .collect(Collectors.groupingBy(Pedido::getIdSesion));
+        Map<Long, Long> totales = totalPedidoPorComensal(activas.stream().map(SesionMesa::getId).toList());
         return activas.stream()
                 .map(s -> respuesta(
                         s,
                         mesasPorId.get(s.getIdMesa()),
                         porSesion.getOrDefault(s.getId(), List.of()),
                         recibidosPorSesion.getOrDefault(s.getId(), List.of()),
+                        totales,
                         ahora))
                 .toList();
     }
@@ -134,6 +140,8 @@ public class MesasPersonalService {
             pedidos.findByIdComensalAndEstado(comensal.getId(), EstadoPedido.RECIBIDO)
                     .forEach(p -> p.cambiarEstado(EstadoPedido.CANCELADO, ahora));
         }
+        // Lo que tenía en el carrito sin enviar se descarta: no llega a la cocina ni a la cuenta.
+        items.deleteAll(items.findByIdComensalAndIdPedidoIsNullOrderByIdAsc(comensal.getId()));
         comensal.retirar(usuario.id(), ahora);
         sesion.registrarActividad(ahora);
         return respuesta(usuario, sesion);
@@ -174,11 +182,25 @@ public class MesasPersonalService {
                 .toList();
         Mesa mesa = mesas.findById(sesion.getIdMesa()).orElseThrow();
         List<Pedido> recibidos = pedidos.findByIdSesionInAndEstado(List.of(sesion.getId()), EstadoPedido.RECIBIDO);
-        return respuesta(sesion, mesa, enLaMesa, recibidos, reloj.instant());
+        return respuesta(sesion, mesa, enLaMesa, recibidos, totalPedidoPorComensal(List.of(sesion.getId())), reloj.instant());
+    }
+
+    private Map<Long, Long> totalPedidoPorComensal(List<Long> idsSesion) {
+        if (idsSesion.isEmpty()) {
+            return Map.of();
+        }
+        items.flush();
+        return items.totalPedidoPorComensal(idsSesion).stream()
+                .collect(Collectors.toMap(f -> ((Number) f[0]).longValue(), f -> ((Number) f[1]).longValue()));
     }
 
     private static MesaPersonalResponse respuesta(
-            SesionMesa sesion, Mesa mesa, List<Comensal> enLaMesa, List<Pedido> recibidos, Instant ahora) {
+            SesionMesa sesion,
+            Mesa mesa,
+            List<Comensal> enLaMesa,
+            List<Pedido> recibidos,
+            Map<Long, Long> totalPedido,
+            Instant ahora) {
         // Pedidos que esperan al mesero: recibidos de alguien que está en la mesa sin confirmar.
         Set<Long> sinConfirmar = enLaMesa.stream()
                 .filter(c -> !c.confirmado())
@@ -195,7 +217,8 @@ public class MesasPersonalService {
                 (int) enLaMesa.stream().filter(c -> !c.confirmado()).count(),
                 pedidosPorConfirmar,
                 enLaMesa.stream()
-                        .map(c -> new MesaPersonalResponse.Comensal(c.getId(), c.getNombre(), c.getOrden(), c.confirmado()))
+                        .map(c -> new MesaPersonalResponse.Comensal(
+                                c.getId(), c.getNombre(), c.getOrden(), c.confirmado(), totalPedido.getOrDefault(c.getId(), 0L)))
                         .toList());
     }
 }

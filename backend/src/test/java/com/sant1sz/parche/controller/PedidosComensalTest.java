@@ -291,6 +291,10 @@ class PedidosComensalTest extends IntegracionTest {
 
             assertThat(jdbc.queryForList("select estado from pedido where id_comensal = ?", String.class, idAna))
                     .containsExactly("RECIBIDO");
+            // Lo que tenía en el carrito (el tinto) se descarta: no llega a la cocina ni al total.
+            assertThat(jdbc.queryForObject(
+                    "select count(*) from item_pedido where id_comensal = ? and id_pedido is null", Integer.class, idAna))
+                    .isZero();
             mesa(beto)
                     .andExpect(jsonPath("$.personas[0].nombre").value("Ana"))
                     .andExpect(jsonPath("$.personas[0].retirado").value(true))
@@ -298,6 +302,31 @@ class PedidosComensalTest extends IntegracionTest {
                     .andExpect(jsonPath("$.personas[0].pedidos[0].enEspera").value(false))
                     .andExpect(jsonPath("$.personas[1].retirado").value(false))
                     .andExpect(jsonPath("$.totalMesa").value(18_000));
+        }
+
+        @Test
+        @DisplayName("el mesero ve cuánto pidió cada persona: pedidos enviados, sin cancelados ni carrito")
+        void totalPorPersonaParaElMesero() throws Exception {
+            Cookie mesero = sesionDemo(UsuariosDemo.CORREO_MESERO);
+            Cookie beto = unirse("Beto").getResponse().getCookie(CookiesComensal.NOMBRE);
+            long idBeto = numero(mesa(beto).andReturn(), "$.idYo");
+            confirmar(mesero, idAna);
+            agregar(ana, calentado, 1, null);
+            agregar(ana, tinto, 2, null);
+            pedir(ana);
+            agregar(ana, calentado, 1, null);
+            agregar(beto, tinto, 1, null);
+            pedir(beto);
+
+            String ruta = "$[?(@.idSesion == %d)].comensales[?(@.id == %d)].totalPedido";
+            mockMvc.perform(get("/api/personal/mesas").with(con(mesero)))
+                    .andExpect(jsonPath(ruta.formatted(sesion, idAna)).value(contains(18_000 + 2 * 3_500)))
+                    .andExpect(jsonPath(ruta.formatted(sesion, idBeto)).value(contains(3_500)));
+
+            jdbc.update("update pedido set estado = 'CANCELADO', cancelado_en = now() where id_comensal = ?", idBeto);
+            em.clear();
+            confirmar(mesero, idBeto)
+                    .andExpect(jsonPath("$.comensales[?(@.id == %d)].totalPedido".formatted(idBeto)).value(contains(0)));
         }
 
         @Test
