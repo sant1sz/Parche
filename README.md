@@ -198,7 +198,7 @@ El QR de cada mesa abre `/m/{token}` en la web.
 | `POST /api/comensal/salir` | Público | Borra la cookie en ese navegador ("No soy yo"). |
 | `GET /api/personal/mesas` | Mesero o dueño | Mesas abiertas de su negocio, con sus comensales (y lo que ya pidió cada uno, `totalPedido`) y si llevan más de 2 horas sin actividad. |
 | `POST /api/personal/sesiones/{id}/confirmar` | Mesero o dueño | Confirma a los comensales indicados en `{ "comensales": [...] }`. |
-| `POST /api/personal/sesiones/{id}/comensales/{idComensal}/retirar` | Mesero o dueño | "No está en la mesa": su cookie deja de valer y su carrito sin enviar se descarta. Sus pedidos siguen si ya estaba confirmado; si no, se cancelan. |
+| `POST /api/personal/sesiones/{id}/comensales/{idComensal}/retirar` | Mesero o dueño | "No está en la mesa": su cookie deja de valer y su carrito sin enviar se descarta. Sus pedidos siguen si ya estaba confirmado; si no, se cancelan. Lleva lo que vio el mesero en el aviso, `{ "totalPedido", "totalCarrito", "confirmado" }`: si cambió, responde 409 (`MONTO_DESACTUALIZADO`) y no quita a nadie. Quitar a alguien que ya no está responde la mesa como está. |
 | `POST /api/personal/sesiones/{id}/cerrar` | Mesero o dueño | Cierra la mesa. |
 
 ### Menú, carrito y pedidos del comensal
