@@ -1,0 +1,116 @@
+/* Generado por web/scripts/tokens.mjs desde docs/diseno/tokens.json. No editar a mano. */
+
+/* Colores por tema. "noche" es el tema por defecto. */
+:root,
+[data-theme="noche"] {
+  color-scheme: dark;
+  --ground: #121110;
+  --surface: #24211E;
+  --line: #2A2622;
+  --ink: #F5F1EA;
+  --ink-muted: #B5ADA3;
+  --on-ink: #121110;
+  --accent: #FF7A4D;
+  --on-accent: #121110;
+  --accent-text: #FF7A4D;
+  --comensal-2: #7FD1B9;
+  --comensal-3: #C9B6F2;
+}
+
+[data-theme="dia"] {
+  color-scheme: light;
+  --ground: #FAF7F2;
+  --surface: #EFE9E1;
+  --line: #E2DAD0;
+  --ink: #1A1715;
+  --ink-muted: #5E564E;
+  --on-ink: #FAF7F2;
+  --accent: #FF7A4D;
+  --on-accent: #121110;
+  --accent-text: #B8431A;
+  --comensal-2: #7FD1B9;
+  --comensal-3: #C9B6F2;
+}
+
+/* Espaciado y familias, iguales en todos los temas. Los radios los publica Tailwind (@theme). */
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --familia-display: "Bricolage Grotesque", system-ui, sans-serif;
+  --familia-sans: Inter, system-ui, sans-serif;
+}
+
+/*
+ * Tailwind solo conoce los tokens: se borra la paleta, las fuentes, los radios, los tamaños de
+ * texto y las sombras que trae por defecto (el sistema no usa sombras). Así "bg-red-500" o
+ * "rounded-xl" no compilan.
+ */
+@theme {
+  --color-*: initial;
+  --font-*: initial;
+  --radius-*: initial;
+  --text-*: initial;
+  --shadow-*: initial;
+  --inset-shadow-*: initial;
+  --drop-shadow-*: initial;
+  --text-shadow-*: initial;
+
+  /* Radios: mismo nombre de variable que el token (--radius-md) y clase rounded-md. */
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+}
+
+@theme inline {
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-on-ink: var(--on-ink);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-accent-text: var(--accent-text);
+  --color-comensal-2: var(--comensal-2);
+  --color-comensal-3: var(--comensal-3);
+
+  /* next/font define --fuente-bricolage y --fuente-inter en <html>; si faltan, se usa la familia de tokens.json. */
+  --font-display: var(--fuente-bricolage, "Bricolage Grotesque", system-ui, sans-serif);
+  --font-sans: var(--fuente-inter, Inter, system-ui, sans-serif);
+
+  --text-display: 2.5rem;
+  --text-display--line-height: 2.5rem;
+  --text-display--font-weight: 800;
+  --text-display--letter-spacing: -0.03em;
+  --text-title: 1.5rem;
+  --text-title--line-height: 1.75rem;
+  --text-title--font-weight: 800;
+  --text-title--letter-spacing: -0.0333em;
+  --text-heading: 1rem;
+  --text-heading--line-height: 1.375rem;
+  --text-heading--font-weight: 600;
+  --text-body: 0.9375rem;
+  --text-body--line-height: 1.375rem;
+  --text-body--font-weight: 400;
+  --text-label: 0.875rem;
+  --text-label--line-height: 1.125rem;
+  --text-label--font-weight: 600;
+  --text-small: 0.8125rem;
+  --text-small--line-height: 1.125rem;
+  --text-small--font-weight: 400;
+}
+
+/* Los estilos de la familia display (logotipo y títulos) usan Bricolage Grotesque sin tener que
+   repetir font-display en cada uso. */
+@layer utilities {
+  .text-display {
+    font-family: var(--font-display);
+  }
+  .text-title {
+    font-family: var(--font-display);
+  }
+}
