@@ -7,4 +7,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface NegocioRepository extends JpaRepository<Negocio, Long> {
 
     Optional<Negocio> findByIdAndActivoTrue(Long id);
+
+    Optional<Negocio> findBySlug(String slug);
 }
