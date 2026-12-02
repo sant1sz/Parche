@@ -52,6 +52,6 @@ Este es un primer sistema, pequeño a propósito: colores en dos temas, tipograf
 - **Producto:** nombre en `heading`; debajo, precio y quién lo pidió en `small` `ink-muted`. A la derecha, el botón de agregar (`surface`) o la cantidad con el color de quien lo pidió.
 - **Pie:** total de la mesa en `small`; botón de ícono para llamar al mesero (`surface`) y la acción principal en `accent` con el monto de la parte propia.
 
-## Para Claude Code
+## Implementación
 
 Mapea estos tokens a variables CSS y a la configuración de Tailwind (`colors`, `fontFamily`, `spacing`, `borderRadius`) con los mismos nombres, y cambia de tema con un atributo `data-theme="noche"` o `data-theme="dia"` en la raíz.
