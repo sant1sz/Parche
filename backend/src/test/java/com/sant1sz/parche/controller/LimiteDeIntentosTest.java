@@ -12,7 +12,10 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MvcResult;
 
-/** Freno a la fuerza bruta: 5 fallos por correo y 20 por IP en 15 minutos. */
+/**
+ * Freno a la fuerza bruta: 5 fallos por correo y 20 por IP en 15 minutos. Las pruebas del límite por
+ * IP usan direcciones públicas de documentación (203.0.113.0/24 y 198.51.100.0/24).
+ */
 @DisplayName("Límite de intentos de ingreso")
 class LimiteDeIntentosTest extends IntegracionTest {
 
@@ -62,7 +65,7 @@ class LimiteDeIntentosTest extends IntegracionTest {
     @Test
     @DisplayName("tras 20 fallos desde una IP, esa IP queda bloqueada aunque cambie de correo; las demás no")
     void porIp() throws Exception {
-        String ip = "10.5.0.1";
+        String ip = "203.0.113.5";
         for (int i = 0; i < LimitadorIntentos.MAXIMO_POR_IP; i++) {
             MvcResult r = intentarIngreso("intento-" + i + "@cafelaceiba.example", "no-es", ip);
             assertThat(r.getResponse().getStatus()).isEqualTo(401);
@@ -71,7 +74,7 @@ class LimiteDeIntentosTest extends IntegracionTest {
         assertThat(intentarIngreso(UsuariosDemo.CORREO_DUENO, CONTRASENA_DEMO, ip).getResponse().getStatus())
                 .as("la IP bloqueada no entra ni con datos correctos")
                 .isEqualTo(429);
-        assertThat(intentarIngreso(UsuariosDemo.CORREO_DUENO, CONTRASENA_DEMO, "10.5.0.2").getResponse().getStatus())
+        assertThat(intentarIngreso(UsuariosDemo.CORREO_DUENO, CONTRASENA_DEMO, "203.0.113.6").getResponse().getStatus())
                 .as("otra IP sí entra")
                 .isEqualTo(200);
 
@@ -84,7 +87,7 @@ class LimiteDeIntentosTest extends IntegracionTest {
     @Test
     @DisplayName("un ingreso correcto no reinicia el contador de la IP")
     void exitoNoReiniciaIp() throws Exception {
-        String ip = "10.6.0.1";
+        String ip = "198.51.100.6";
         for (int i = 0; i < LimitadorIntentos.MAXIMO_POR_IP - 1; i++) {
             intentarIngreso("intento-" + i + "@cafelaceiba.example", "no-es", ip);
         }
@@ -94,6 +97,20 @@ class LimiteDeIntentosTest extends IntegracionTest {
 
         assertThat(intentarIngreso(UsuariosDemo.CORREO_COCINA, CONTRASENA_DEMO, ip).getResponse().getStatus())
                 .isEqualTo(429);
+    }
+
+    @Test
+    @DisplayName("una IP privada o de loopback no se bloquea: es la de un proxy que comparten todos")
+    void ipDeProxyNoSeBloquea() throws Exception {
+        for (String proxy : new String[] {"127.0.0.1", "::1", "172.18.0.3"}) {
+            for (int i = 0; i < LimitadorIntentos.MAXIMO_POR_IP + 5; i++) {
+                intentarIngreso("intento-" + i + "@cafelaceiba.example", "no-es", proxy);
+            }
+            assertThat(intentarIngreso(UsuariosDemo.CORREO_DUENO, CONTRASENA_DEMO, proxy).getResponse().getStatus())
+                    .as("desde %s el personal sigue pudiendo ingresar", proxy)
+                    .isEqualTo(200);
+            limitador.reiniciar();
+        }
     }
 
     /** {@code veces} intentos fallidos con ese correo, cada uno desde una IP distinta. */
