@@ -9,6 +9,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.sant1sz.parche.IntegracionTest;
+import com.sant1sz.parche.config.UsuariosDemo;
+import jakarta.servlet.http.Cookie;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -17,10 +20,18 @@ import org.springframework.http.MediaType;
 @DisplayName("Cuerpo de error uniforme")
 class ErroresGeneralesTest extends IntegracionTest {
 
+    /** Estas rutas exigen sesión: las peticiones van con la del dueño de la demo. */
+    private Cookie sesion;
+
+    @BeforeEach
+    void ingresar() throws Exception {
+        sesion = sesionDemo(UsuariosDemo.CORREO_DUENO);
+    }
+
     @Test
     @DisplayName("una ruta inexistente responde 404 en español")
     void rutaInexistente() throws Exception {
-        mockMvc.perform(get("/api/no-existe"))
+        mockMvc.perform(get("/api/no-existe").with(con(sesion)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404))
                 .andExpect(jsonPath("$.title").value("Recurso no encontrado"))
@@ -33,7 +44,7 @@ class ErroresGeneralesTest extends IntegracionTest {
     @Test
     @DisplayName("con restricción en la ruta y cuerpo @Valid, los errores del cuerpo nombran el campo")
     void erroresDelCuerpoNombranElCampo() throws Exception {
-        mockMvc.perform(put("/api/pruebas-errores/{id}", 0)
+        mockMvc.perform(put("/api/pruebas-errores/{id}", 0).with(con(sesion))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"nombre\": \"\", \"precio\": -1}"))
                 .andExpect(status().isBadRequest())
@@ -47,7 +58,7 @@ class ErroresGeneralesTest extends IntegracionTest {
     @Test
     @DisplayName("una excepción con @ResponseStatus responde con su estado y su razón")
     void respetaResponseStatusConRazon() throws Exception {
-        mockMvc.perform(get("/api/pruebas-errores/conflicto"))
+        mockMvc.perform(get("/api/pruebas-errores/conflicto").with(con(sesion)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.status").value(409))
                 .andExpect(jsonPath("$.title").value("Conflicto"))
@@ -58,7 +69,7 @@ class ErroresGeneralesTest extends IntegracionTest {
     @Test
     @DisplayName("una excepción con @ResponseStatus sin razón usa el texto genérico del estado")
     void respetaResponseStatusSinRazon() throws Exception {
-        mockMvc.perform(get("/api/pruebas-errores/conflicto-sin-razon"))
+        mockMvc.perform(get("/api/pruebas-errores/conflicto-sin-razon").with(con(sesion)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value(
                         "La operación entra en conflicto con el estado actual de los datos."));
@@ -67,7 +78,7 @@ class ErroresGeneralesTest extends IntegracionTest {
     @Test
     @DisplayName("una excepción inesperada responde 500 sin exponer detalles internos")
     void errorInesperado() throws Exception {
-        mockMvc.perform(get("/api/pruebas-errores/inesperado"))
+        mockMvc.perform(get("/api/pruebas-errores/inesperado").with(con(sesion)))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.codigo").value("ERROR_INTERNO"))
                 .andExpect(jsonPath("$.detail").value("Ocurrió un error inesperado. Intenta de nuevo en un momento."));
@@ -76,7 +87,7 @@ class ErroresGeneralesTest extends IntegracionTest {
     @Test
     @DisplayName("un método no soportado responde 405 en español")
     void metodoNoPermitido() throws Exception {
-        mockMvc.perform(post("/api/negocios/1/menu"))
+        mockMvc.perform(post("/api/negocios/1/menu").with(con(sesion)))
                 .andExpect(status().isMethodNotAllowed())
                 .andExpect(jsonPath("$.title").value("Método no permitido"))
                 .andExpect(jsonPath("$.codigo").value("METODO_NO_PERMITIDO"));
