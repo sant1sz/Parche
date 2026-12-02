@@ -1,0 +1,262 @@
+"use client";
+
+import { ArrowLeft, CircleAlert, Clock } from "lucide-react";
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { Avatar, colorFijo } from "@/components/Avatar";
+import { Logotipo } from "@/components/Logotipo";
+import { ErrorApi } from "@/lib/api";
+import {
+  cerrarMesa,
+  confirmarComensales,
+  hace,
+  mesasAbiertas,
+  retirarComensal,
+  type EstadoSesion,
+  type MesaPersonal,
+} from "@/lib/mesa";
+import { RUTA_INGRESO, RUTA_INICIO, usuarioActual, type UsuarioSesion } from "@/lib/sesion";
+
+const CADA = 15_000;
+
+type Estado =
+  | { tipo: "cargando" }
+  | { tipo: "sinPermiso" }
+  | { tipo: "error"; mensaje: string }
+  | { tipo: "listo"; usuario: UsuarioSesion; mesas: MesaPersonal[] };
+
+/** Mesas abiertas del negocio para meseros y dueños: confirmar comensales, quitar a quien no está y cerrar. */
+export function MesasAbiertas() {
+  const [estado, setEstado] = useState<Estado>({ tipo: "cargando" });
+
+  const cargar = useCallback(async () => {
+    try {
+      const [usuario, mesas] = await Promise.all([usuarioActual(), mesasAbiertas()]);
+      setEstado({ tipo: "listo", usuario, mesas });
+    } catch (e) {
+      if (e instanceof ErrorApi && e.status === 401) {
+        window.location.replace(`${RUTA_INGRESO}?siguiente=/personal/mesas`);
+      } else if (e instanceof ErrorApi && e.status === 403) {
+        setEstado({ tipo: "sinPermiso" });
+      } else {
+        setEstado({ tipo: "error", mensaje: e instanceof ErrorApi ? e.message : "No pudimos cargar las mesas." });
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    // Carga inicial y actualización cada 15 s (el tiempo real llega en el bloque 6).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void cargar();
+    const intervalo = window.setInterval(() => void cargar(), CADA);
+    return () => window.clearInterval(intervalo);
+  }, [cargar]);
+
+  const reemplazar = (mesa: MesaPersonal) =>
+    setEstado((e) => (e.tipo === "listo" ? { ...e, mesas: e.mesas.map((m) => (m.idSesion === mesa.idSesion ? mesa : m)) } : e));
+  const quitar = (idSesion: number) =>
+    setEstado((e) => (e.tipo === "listo" ? { ...e, mesas: e.mesas.filter((m) => m.idSesion !== idSesion) } : e));
+
+  if (estado.tipo === "cargando") {
+    return (
+      <main className="flex flex-1 items-center justify-center px-5 py-6">
+        <p className="text-small text-ink-muted" role="status">
+          Cargando…
+        </p>
+      </main>
+    );
+  }
+  if (estado.tipo === "sinPermiso" || estado.tipo === "error") {
+    return (
+      <main className="flex flex-1 flex-col items-start justify-center gap-4 px-5 py-6">
+        <p role="alert" className="flex items-start gap-3 text-body text-danger">
+          <CircleAlert size={20} strokeWidth={2} aria-hidden="true" className="mt-0.5 shrink-0" />
+          {estado.tipo === "sinPermiso" ? "Esta pantalla es para meseros y dueños." : estado.mensaje}
+        </p>
+        <Link href={RUTA_INICIO} className="flex h-12 items-center rounded-md bg-surface px-4 text-label">
+          Volver al inicio
+        </Link>
+      </main>
+    );
+  }
+
+  const { usuario, mesas } = estado;
+  return (
+    <div data-theme={usuario.negocio.tema} className="flex flex-1 flex-col bg-ground text-ink">
+      <header className="flex items-start justify-between gap-3 px-5 pt-6">
+        <div className="flex items-center gap-3">
+          <Link href={RUTA_INICIO} aria-label="Volver al inicio" className="flex size-11 items-center justify-center rounded-md bg-surface">
+            <ArrowLeft size={20} strokeWidth={2} aria-hidden="true" />
+          </Link>
+          <Logotipo />
+        </div>
+        <div className="flex flex-col items-end gap-1 text-right text-small text-ink-muted">
+          <span>{usuario.negocio.nombre}</span>
+          {usuario.negocio.demo && <span>Demo</span>}
+        </div>
+      </header>
+
+      <main className="flex flex-1 flex-col gap-6 px-5 py-6">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-title">Mesas abiertas</h1>
+          <p className="text-small text-ink-muted">Se actualiza sola cada 15 segundos.</p>
+        </div>
+
+        {mesas.length === 0 ? (
+          <p className="max-w-md text-body text-ink-muted">
+            No hay mesas abiertas. Cuando alguien escanee el código de una mesa, aparecerá aquí.
+          </p>
+        ) : (
+          <ul className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+            {mesas.map((mesa) => (
+              <TarjetaMesa key={mesa.idSesion} mesa={mesa} alCambiar={reemplazar} alCerrar={quitar} />
+            ))}
+          </ul>
+        )}
+      </main>
+    </div>
+  );
+}
+
+const ESTADO: Record<EstadoSesion, string> = {
+  ABIERTA: "Abierta",
+  CUENTA_PEDIDA: "Cuenta pedida",
+  CERRADA: "Cerrada",
+};
+
+function TarjetaMesa({
+  mesa,
+  alCambiar,
+  alCerrar,
+}: {
+  mesa: MesaPersonal;
+  alCambiar: (m: MesaPersonal) => void;
+  alCerrar: (idSesion: number) => void;
+}) {
+  const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [preguntando, setPreguntando] = useState<"cerrar" | number | null>(null);
+
+  async function hacer(accion: () => Promise<void>) {
+    setOcupado(true);
+    setError(null);
+    try {
+      await accion();
+      setPreguntando(null);
+    } catch (e) {
+      setError(e instanceof ErrorApi ? e.message : "No pudimos hacerlo. Intenta de nuevo.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  const pendientes = mesa.comensales.filter((c) => !c.confirmado);
+
+  return (
+    <li className="flex flex-col gap-4 rounded-lg border border-line p-5" aria-labelledby={`mesa-${mesa.idSesion}`}>
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 id={`mesa-${mesa.idSesion}`} className="text-title">
+          Mesa {mesa.numeroMesa}
+        </h2>
+        <span className="text-label">
+          {mesa.porConfirmar > 0 ? `Por confirmar: ${mesa.porConfirmar}` : ESTADO[mesa.estado]}
+        </span>
+      </div>
+
+      <div className="flex flex-col gap-1 text-small text-ink-muted">
+        <span>Se abrió {hace(mesa.abiertaEn)}</span>
+        <span>Última actividad {hace(mesa.ultimaActividadEn)}</span>
+      </div>
+
+      {mesa.revisar && (
+        <p className="flex items-start gap-3 text-body">
+          <Clock size={20} strokeWidth={2} aria-hidden="true" className="mt-0.5 shrink-0" />
+          Más de 2 horas sin actividad. Revisa si la mesa sigue ocupada.
+        </p>
+      )}
+
+      <ul className="flex flex-col">
+        {mesa.comensales.map((c) => (
+          <li key={c.id} className="flex items-center gap-3 border-b border-line py-3 last:border-b-0">
+            <Avatar nombre={c.nombre} color={colorFijo(c.orden)} />
+            <div className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate text-heading">{c.nombre}</span>
+              <span className="text-small text-ink-muted">{c.confirmado ? "Confirmado" : "Por confirmar"}</span>
+            </div>
+            {preguntando === c.id ? (
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={ocupado}
+                  onClick={() => hacer(async () => alCambiar(await retirarComensal(mesa.idSesion, c.id)))}
+                  className="h-11 rounded-md bg-surface px-3 text-label"
+                >
+                  Sí, quitar
+                </button>
+                <button type="button" onClick={() => setPreguntando(null)} className="h-11 rounded-md px-3 text-label text-ink-muted">
+                  No
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setPreguntando(c.id)}
+                aria-label={`Quitar a ${c.nombre}: no está en la mesa`}
+                className="h-11 rounded-md bg-surface px-3 text-label"
+              >
+                Quitar
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+
+      {error && (
+        <p role="alert" className="flex items-start gap-3 text-small text-danger">
+          <CircleAlert size={18} strokeWidth={2} aria-hidden="true" className="mt-0.5 shrink-0" />
+          {error}
+        </p>
+      )}
+
+      <div className="mt-auto flex flex-col gap-3">
+        {pendientes.length > 0 && (
+          <button
+            type="button"
+            disabled={ocupado}
+            onClick={() =>
+              hacer(async () => alCambiar(await confirmarComensales(mesa.idSesion, pendientes.map((c) => c.id))))
+            }
+            className="h-12 rounded-lg bg-surface px-4 text-label text-ink disabled:opacity-70"
+          >
+            {pendientes.length === 1 ? `Confirmar a ${pendientes[0].nombre}` : `Confirmar a los ${pendientes.length}`}
+          </button>
+        )}
+        {preguntando === "cerrar" ? (
+          <div className="flex flex-col gap-2">
+            <p className="text-body">¿Cerrar la mesa {mesa.numeroMesa}? Sus comensales ya no podrán pedir.</p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={ocupado}
+                onClick={() => hacer(async () => {
+                  await cerrarMesa(mesa.idSesion);
+                  alCerrar(mesa.idSesion);
+                })}
+                className="h-12 flex-1 rounded-lg bg-surface px-4 text-label"
+              >
+                Sí, cerrar
+              </button>
+              <button type="button" onClick={() => setPreguntando(null)} className="h-12 flex-1 rounded-lg px-4 text-label text-ink-muted">
+                Cancelar
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button type="button" onClick={() => setPreguntando("cerrar")} className="h-12 rounded-lg bg-surface px-4 text-label">
+            Cerrar mesa
+          </button>
+        )}
+      </div>
+    </li>
+  );
+}
