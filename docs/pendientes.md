@@ -10,6 +10,7 @@ Decisiones tomadas para bloques futuros. Cuando un punto se implemente, se borra
 - **Bloque 9: cerrar con consumo sin pagar.** Al cerrar una mesa, advertir si hay comensales con consumo que no está cubierto por un pago.
 - **Bloque 9: "Pagar mi parte".** Es el texto de la acción de la cuenta; "Pedir" quedó para enviar el carrito a la cocina (docs/diseno, "Voz y textos").
 - **Bloque 9: cuándo está pagada la mesa.** Cuando todo comensal con consumo mayor que cero está cubierto por un pago. Quien no pidió nada (o solo productos de $0) no necesita pago y no bloquea el cierre; no se registran pagos de $0.
+- **Bloque 9: quien se fue sin pagar.** Si el mesero quita a alguien ya confirmado, sus pedidos siguen en la mesa (se cocinan y cuentan en el total, con `retirado: true`). La cuenta tiene que incluirlos: que alguien de la mesa los cubra o que el mesero los registre.
 - **Bloque 9: propina.** Mostrar el 10 % como sugerido y voluntario. Nunca se suma sin que el cliente lo elija. La columna `pago.propina` ya existe (V2).
 - **Bloque 9: Bre-B en la demo.** Café La Ceiba no tiene llave ni QR de Bre-B (`NULL`): la cuenta muestra un ejemplo marcado "Demo: no es una llave real", sin botón de copiar.
 - **Bloque 9: QR dinámico con monto.** Por ahora el negocio sube la imagen del QR que le dio su banco o escribe su llave. Generar un QR de Bre-B con el monto de cada comensal queda para después, cuando se pueda validar el formato con la especificación oficial.

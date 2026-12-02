@@ -284,7 +284,8 @@ Ninguna contraseña ni hash está en el repositorio. Si cambias la variable, el 
 - **"Pedir"** envía todo el carrito propio a la cocina. "Pagar mi parte" queda para la cuenta (bloque 9).
   - Si un producto se agotó mientras estaba en el carrito, no se envía nada hasta quitarlo.
   - Dos toques seguidos en "Pedir" crean un solo pedido, porque se bloquea la fila de la mesa.
-- **Pedidos retenidos.** El pedido de un comensal sin confirmar se guarda, pero la cocina no lo ve hasta que el mesero lo confirme. El cliente lo ve como "Esperando al mesero", y el mesero, como "1 pedido espera tu confirmación". Si el mesero quita a alguien sin confirmar, sus pedidos retenidos se cancelan.
+- **Pedidos retenidos.** El pedido de un comensal sin confirmar se guarda, pero la cocina no lo ve hasta que el mesero lo confirme. El cliente lo ve como "Esperando al mesero", y el mesero, como "1 pedido espera tu confirmación". Si el mesero quita a alguien sin confirmar, sus pedidos retenidos se cancelan. Si ya estaba confirmado, sus pedidos siguen: la cocina los ve, cuentan en el total de la mesa y en "La mesa" sale como "Ya no está en la mesa".
+- **Cambios al mismo tiempo.** Agregar, cambiar, quitar y "Pedir" bloquean la fila de la mesa, igual que el mesero al confirmar, quitar o cerrar: un cambio en el carrito no deshace un cierre de mesa ni saca una línea de un pedido ya enviado. Si al cambiar la nota una línea queda igual a otra, se juntan.
 - **Actividad.** Los cambios en el carrito y los pedidos mantienen viva la sesión, siempre que el mesero ya haya confirmado a alguien en la mesa.
 - **Área segura del iPhone.** La web ocupa toda la pantalla (`viewport-fit=cover`). El contenido respeta el notch y los bordes, y el pie fijo usa `pb-segura`.
 
