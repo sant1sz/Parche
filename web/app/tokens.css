@@ -15,6 +15,7 @@
   --accent-text: #FF7A4D;
   --comensal-2: #7FD1B9;
   --comensal-3: #C9B6F2;
+  --danger: #FF8A8A;
 }
 
 [data-theme="dia"] {
@@ -30,6 +31,7 @@
   --accent-text: #B8431A;
   --comensal-2: #7FD1B9;
   --comensal-3: #C9B6F2;
+  --danger: #B42318;
 }
 
 /* Espaciado y familias, iguales en todos los temas. Los radios los publica Tailwind (@theme). */
@@ -77,6 +79,7 @@
   --color-accent-text: var(--accent-text);
   --color-comensal-2: var(--comensal-2);
   --color-comensal-3: var(--comensal-3);
+  --color-danger: var(--danger);
 
   /* next/font define --fuente-bricolage y --fuente-inter en <html>; si faltan, se usa la familia de tokens.json. */
   --font-display: var(--fuente-bricolage, "Bricolage Grotesque", system-ui, sans-serif);
