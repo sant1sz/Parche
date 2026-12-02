@@ -18,6 +18,7 @@ import com.sant1sz.parche.repository.SesionMesaRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.Set;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,6 +37,8 @@ public class MesaService {
     public static final int MAXIMO_POR_CONFIRMAR = 10;
     private static final String MESA_NO_ENCONTRADA = "No encontramos esta mesa. Pide ayuda al personal del lugar.";
     private static final Locale ESPANOL = Locale.forLanguageTag("es-CO");
+    /** Partículas que van en minúscula en medio de un nombre, si se escribieron en minúscula. */
+    private static final Set<String> PARTICULAS = Set.of("de", "del", "la", "las", "los", "y", "e");
 
     private final MesaRepository mesas;
     private final SesionMesaRepository sesiones;
@@ -191,6 +194,10 @@ public class MesaService {
      * Cada palabra escrita toda en minúscula pasa a empezar con mayúscula ("maría josé" → "María José",
      * "ana-maría" → "Ana-María"), respetando tildes y la ñ. Una palabra que ya trae alguna mayúscula
      * queda como está ("DJ", "McDonald"): fue a propósito.
+     *
+     * <p>Las partículas en medio del nombre (de, del, la, las, los, y, e) quedan en minúscula: "juan de
+     * la cruz" → "Juan de la Cruz". La primera palabra siempre lleva mayúscula, aunque sea una
+     * partícula: "de la torre" → "De la Torre".
      */
     static String conMayusculaInicial(String nombre) {
         StringBuilder resultado = new StringBuilder(nombre.length());
@@ -198,6 +205,10 @@ public class MesaService {
         for (int i = 0; i < palabras.length; i++) {
             if (i > 0) {
                 resultado.append(' ');
+                if (PARTICULAS.contains(palabras[i])) {
+                    resultado.append(palabras[i]);
+                    continue;
+                }
             }
             String[] partes = palabras[i].split("-", -1);
             for (int j = 0; j < partes.length; j++) {
