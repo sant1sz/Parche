@@ -44,6 +44,8 @@ export type PersonaMesa = {
   nombre: string;
   orden: number;
   confirmado: boolean;
+  /** El mesero la quitó de la mesa. Aparece solo si pidió algo que no se canceló: eso se cobra. */
+  retirado: boolean;
   carrito: ItemMesa[];
   pedidos: PedidoEnviado[];
   totalCarrito: number;

@@ -50,6 +50,10 @@ export function MenuMesa({ negocio, numeroMesa, alTerminar, alSalir }: Props) {
   const [hoja, setHoja] = useState<Hojas>(null);
   const [aviso, setAviso] = useState<Aviso>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [sinCarga, setSinCarga] = useState(false);
+  // Cuenta los cambios del carrito: una actualización que empezó antes de un cambio llega con datos
+  // viejos y no debe pisar la respuesta del cambio.
+  const cambios = useRef(0);
   const terminar = useRef(alTerminar);
   useEffect(() => {
     terminar.current = alTerminar;
@@ -63,21 +67,36 @@ export function MenuMesa({ negocio, numeroMesa, alTerminar, alSalir }: Props) {
     setAviso({ texto: e instanceof ErrorApi ? e.message : "No pudimos hacerlo. Intenta de nuevo.", error: true });
   }, []);
 
-  // Carga del menú y de la mesa; la mesa se actualiza cada 10 s (el tiempo real llega en el bloque 6).
+  // Carga del menú y de la mesa, y de nuevo cada 10 s (el tiempo real llega en el bloque 6): así
+  // llegan los agotados y los cambios de precio, y si la primera carga falló, se reintenta sola.
   useEffect(() => {
     let vivo = true;
-    menuComensal().then((m) => vivo && setMenu(m)).catch(manejarError);
-    const actualizar = () =>
+    const fallo = (e: unknown) => {
+      if (!vivo) return;
+      if (e instanceof ErrorApi && e.status === 401) terminar.current(e);
+      else setSinCarga(true);
+    };
+    const actualizar = () => {
+      const visto = cambios.current;
+      menuComensal()
+        .then((m) => {
+          if (vivo) {
+            setMenu(m);
+            setSinCarga(false);
+          }
+        })
+        .catch(fallo);
       mesaComensal()
-        .then((m) => vivo && setMesa(m))
-        .catch((e) => vivo && e instanceof ErrorApi && e.status === 401 && terminar.current(e));
-    void actualizar();
+        .then((m) => vivo && visto === cambios.current && setMesa(m))
+        .catch(fallo);
+    };
+    actualizar();
     const intervalo = window.setInterval(actualizar, CADA);
     return () => {
       vivo = false;
       window.clearInterval(intervalo);
     };
-  }, [manejarError]);
+  }, []);
 
   useEffect(() => {
     if (!aviso) return;
@@ -87,8 +106,12 @@ export function MenuMesa({ negocio, numeroMesa, alTerminar, alSalir }: Props) {
 
   async function hacer(accion: () => Promise<MesaComensal>, exito?: string) {
     setOcupado(true);
+    cambios.current++;
     try {
-      setMesa(await accion());
+      const nueva = await accion();
+      // También al terminar: lo que se pidió mientras tanto ya viene viejo.
+      cambios.current++;
+      setMesa(nueva);
       if (exito) setAviso({ texto: exito, error: false });
       return true;
     } catch (e) {
@@ -105,7 +128,9 @@ export function MenuMesa({ negocio, numeroMesa, alTerminar, alSalir }: Props) {
   }
 
   const yo = mesa?.personas.find((p) => p.id === mesa.idYo) ?? null;
+  // Los demás, incluido quien ya no está pero pidió algo (sale en "La mesa"; el color no cambia).
   const otros = useMemo(() => mesa?.personas.filter((p) => p.id !== mesa.idYo) ?? [], [mesa]);
+  const enLaMesa = useMemo(() => otros.filter((p) => !p.retirado), [otros]);
   const colorDe = useCallback(
     (persona: PersonaMesa): ColorComensal => colorRelativo(persona.id === mesa?.idYo, otros.indexOf(persona)),
     [mesa?.idYo, otros],
@@ -115,8 +140,8 @@ export function MenuMesa({ negocio, numeroMesa, alTerminar, alSalir }: Props) {
   if (!menu || !mesa || !yo) {
     return (
       <main className="flex flex-1 items-center justify-center px-5 py-6">
-        <p className="text-small text-ink-muted" role="status">
-          Cargando el menú…
+        <p className="text-small text-ink-muted text-center" role="status">
+          {sinCarga ? "No pudimos cargar el menú. Lo intentamos de nuevo en unos segundos." : "Cargando el menú…"}
         </p>
       </main>
     );
@@ -143,7 +168,7 @@ export function MenuMesa({ negocio, numeroMesa, alTerminar, alSalir }: Props) {
             ¿Qué pide el parche?
           </h1>
           <ul className="sin-barra -mx-5 flex gap-4 overflow-x-auto px-5" aria-label="Quiénes están en la mesa">
-            {[yo, ...otros].map((p) => (
+            {[yo, ...enLaMesa].map((p) => (
               <li key={p.id} className="flex max-w-40 shrink-0 items-center gap-2">
                 <Avatar nombre={p.nombre} color={colorDe(p)} esYo={p.id === yo.id} tamano="sm" />
                 <span className="truncate text-small text-ink-muted">{p.id === yo.id ? `${p.nombre} (tú)` : p.nombre}</span>
@@ -661,7 +686,9 @@ function HojaLaMesa({
               <Avatar nombre={persona.nombre} color={colorDe(persona)} esYo={persona.id === yo.id} />
               <div className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-heading">{persona.id === yo.id ? `${persona.nombre} (tú)` : persona.nombre}</span>
-                <span className="text-small text-ink-muted">Pedido: {formatearPesos(persona.totalPedido)}</span>
+                <span className="text-small text-ink-muted">
+                  {persona.retirado ? "Ya no está en la mesa. " : ""}Pedido: {formatearPesos(persona.totalPedido)}
+                </span>
               </div>
             </div>
 
