@@ -1,3 +1,5 @@
+import { iniciales } from "@/lib/iniciales";
+
 // Avatar de un comensal (docs/diseno/sistema-de-diseno.md, "Colores de comensal"):
 // - en el celular de cada comensal, él es "Tú" en accent y los demás alternan comensal-2 y
 //   comensal-3 en su orden de llegada;
@@ -29,11 +31,7 @@ export function colorRelativo(esYo: boolean, posicion: number): ColorComensal {
   return posicion % 2 === 0 ? "comensal-2" : "comensal-3";
 }
 
-export function iniciales(nombre: string): string {
-  const palabras = nombre.trim().split(/\s+/).filter(Boolean);
-  const letras = palabras.slice(0, 2).map((p) => p[0]?.toLocaleUpperCase("es-CO") ?? "");
-  return letras.join("") || "?";
-}
+export { iniciales } from "@/lib/iniciales";
 
 type Props = {
   nombre: string;
