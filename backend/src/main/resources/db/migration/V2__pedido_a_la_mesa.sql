@@ -98,7 +98,8 @@ CREATE TABLE pedido (
     cancelado_en       TIMESTAMPTZ,
     CONSTRAINT fk_pedido_sesion FOREIGN KEY (id_sesion, id_negocio) REFERENCES sesion_mesa (id, id_negocio),
     CONSTRAINT fk_pedido_comensal FOREIGN KEY (id_comensal, id_sesion) REFERENCES comensal (id, id_sesion),
-    CONSTRAINT uq_pedido_id_sesion UNIQUE (id, id_sesion),
+    -- Un ítem solo entra en un pedido de su misma sesión y de su mismo comensal.
+    CONSTRAINT uq_pedido_id_sesion_comensal UNIQUE (id, id_sesion, id_comensal),
     CONSTRAINT ck_pedido_estado CHECK (estado IN ('RECIBIDO', 'EN_PREPARACION', 'LISTO', 'ENTREGADO', 'CANCELADO')),
     CONSTRAINT ck_pedido_en_preparacion CHECK (estado <> 'EN_PREPARACION' OR en_preparacion_en IS NOT NULL),
     CONSTRAINT ck_pedido_listo CHECK (estado <> 'LISTO' OR listo_en IS NOT NULL),
@@ -131,7 +132,9 @@ CREATE TABLE item_pedido (
     CONSTRAINT fk_item_pedido_sesion FOREIGN KEY (id_sesion, id_negocio) REFERENCES sesion_mesa (id, id_negocio),
     CONSTRAINT fk_item_pedido_comensal FOREIGN KEY (id_comensal, id_sesion) REFERENCES comensal (id, id_sesion),
     CONSTRAINT fk_item_pedido_producto FOREIGN KEY (id_producto, id_negocio) REFERENCES producto (id, id_negocio),
-    CONSTRAINT fk_item_pedido_pedido FOREIGN KEY (id_pedido, id_sesion) REFERENCES pedido (id, id_sesion),
+    -- Con id_pedido NULL (carrito) no se verifica; al enviarse, el pedido tiene que ser del mismo comensal.
+    CONSTRAINT fk_item_pedido_pedido FOREIGN KEY (id_pedido, id_sesion, id_comensal)
+        REFERENCES pedido (id, id_sesion, id_comensal),
     CONSTRAINT ck_item_pedido_precio CHECK (precio_unitario >= 0),
     CONSTRAINT ck_item_pedido_cantidad CHECK (cantidad BETWEEN 1 AND 50)
 );
@@ -142,7 +145,9 @@ CREATE INDEX ix_item_pedido_pedido ON item_pedido (id_pedido);
 -- ---------------------------------------------------------------------------------------------
 -- Pago: lo paga un comensal (id_comensal_pagador) y puede cubrir a uno o varios comensales de
 -- la misma sesión (pago_comensal): "cada uno lo suyo", "yo pago lo de ella" o "yo pago la mesa".
--- Un comensal solo puede quedar cubierto por un pago. El comensal puede avisar "Ya pagué"
+-- Un comensal solo puede quedar cubierto por un pago. Quien no consumió nada (o solo productos de
+-- $0) no necesita pago: la mesa queda pagada cuando todo comensal con consumo mayor que cero está
+-- cubierto. El comensal puede avisar "Ya pagué"
 -- (AVISADO) y el mesero confirma (CONFIRMADO); en efectivo el mesero lo crea ya confirmado.
 
 CREATE TABLE pago (
@@ -169,7 +174,7 @@ CREATE TABLE pago (
     CONSTRAINT ck_pago_confirmado CHECK (estado <> 'CONFIRMADO' OR (confirmado_en IS NOT NULL AND confirmado_por IS NOT NULL))
 );
 
-COMMENT ON COLUMN pago.monto IS 'Suma de lo consumido por los comensales que cubre, en pesos. No incluye la propina.';
+COMMENT ON COLUMN pago.monto IS 'Suma de lo consumido por los comensales que cubre, en pesos. No incluye la propina. Siempre mayor que cero: quien no consumió nada no necesita pago.';
 COMMENT ON COLUMN pago.propina IS 'Propina voluntaria elegida por el cliente, en pesos. Nunca se suma sin que la elija.';
 
 CREATE INDEX ix_pago_sesion ON pago (id_sesion);

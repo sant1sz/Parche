@@ -150,6 +150,21 @@ class EsquemaPedidosTest extends IntegracionTest {
         }
 
         @Test
+        @DisplayName("un ítem no puede ir en el pedido de otro comensal de la misma mesa")
+        void pedidoDeOtroComensal() {
+            long beto = d.comensal(negocio, sesion, "Beto", 2);
+            long producto = d.producto(negocio, 12_000);
+            long itemDeBeto = d.item(negocio, sesion, beto, producto, null, 12_000, 1);
+            long pedidoDeAna = d.pedido(negocio, sesion, ana);
+
+            assertThat(falla(() -> jdbc.update(
+                    "update item_pedido set id_pedido = ? where id = ?", pedidoDeAna, itemDeBeto)))
+                    .hasMessageContaining("fk_item_pedido_pedido");
+            assertThat(falla(() -> d.item(negocio, sesion, beto, producto, pedidoDeAna, 12_000, 1)))
+                    .hasMessageContaining("fk_item_pedido_pedido");
+        }
+
+        @Test
         @DisplayName("la cantidad va de 1 a 50 y el precio no es negativo")
         void cantidadYPrecio() {
             long producto = d.producto(negocio, 5_000);
