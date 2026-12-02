@@ -2,11 +2,11 @@
 
 import { CircleAlert, Clock, ReceiptText } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { Avatar, colorRelativo } from "@/components/Avatar";
 import { Logotipo } from "@/components/Logotipo";
 import { ErrorApi, SIN_CONEXION } from "@/lib/api";
 import { mensajeMesaNoDisponible } from "@/lib/mesa-errores";
 import { miMesa, obtenerMesa, salirDeLaMesa, unirseALaMesa, type Mesa, type SesionComensal } from "@/lib/mesa";
+import { MenuMesa } from "./MenuMesa";
 
 type Estado =
   | { tipo: "cargando" }
@@ -23,7 +23,6 @@ type Estado =
       mensaje: string;
     };
 
-const CADA = 15_000;
 
 /** Entrar a la mesa desde el QR: pedir el nombre, o recuperar el lugar si este navegador ya estaba en ella. */
 export function EntradaMesa({ token }: { token: string }) {
@@ -56,32 +55,21 @@ export function EntradaMesa({ token }: { token: string }) {
   }, [token]);
 
   useEffect(() => {
-    // Carga inicial al abrir el QR.
+    // Carga inicial al abrir el QR: la mesa y el lugar de esta persona vienen de la API.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void cargar();
   }, [cargar]);
 
-  // Dentro de la mesa: se actualiza cada 15 s (el tiempo real llega en el bloque 6).
-  const dentro = estado.tipo === "dentro";
-  useEffect(() => {
-    if (!dentro) return;
-    const intervalo = window.setInterval(async () => {
-      try {
-        const sesion = await miMesa();
-        setEstado({ tipo: "dentro", sesion });
-      } catch (e) {
-        if (e instanceof ErrorApi && e.status === 401) {
-          const mesa = mesaRef.current;
-          setEstado((anterior) => ({
-            tipo: "terminado",
-            mesa: anterior.tipo === "dentro" ? { numero: anterior.sesion.mesa.numero, negocio: anterior.sesion.negocio } : mesa,
-            paraVolver: e.codigo !== "MESA_CERRADA" ? mesa : null,
-            mensaje: e.message,
-          }));
-        }
-      }
-    }, CADA);
-    return () => window.clearInterval(intervalo);
-  }, [dentro]);
+  // Termina el lugar (la quitaron, se cerró la mesa…): cabecera con lo último que se vio.
+  const terminar = useCallback((e: ErrorApi) => {
+    const mesa = mesaRef.current;
+    setEstado((anterior) => ({
+      tipo: "terminado",
+      mesa: anterior.tipo === "dentro" ? { numero: anterior.sesion.mesa.numero, negocio: anterior.sesion.negocio } : mesa,
+      paraVolver: e.codigo !== "MESA_CERRADA" ? mesa : null,
+      mensaje: e.message,
+    }));
+  }, []);
 
   switch (estado.tipo) {
     case "cargando":
@@ -126,8 +114,10 @@ export function EntradaMesa({ token }: { token: string }) {
       return <PedirNombre mesa={estado.mesa} token={token} alEntrar={(sesion) => setEstado({ tipo: "dentro", sesion })} />;
     case "dentro":
       return (
-        <EnLaMesa
-          sesion={estado.sesion}
+        <MenuMesa
+          negocio={estado.sesion.negocio}
+          numeroMesa={estado.sesion.mesa.numero}
+          alTerminar={terminar}
           alSalir={async () => {
             await salirDeLaMesa().catch(() => undefined);
             if (mesaRef.current) setEstado({ tipo: "nombre", mesa: mesaRef.current });
@@ -224,52 +214,6 @@ function PedirNombre({ mesa, token, alEntrar }: { mesa: Mesa; token: string; alE
         </button>
       </form>
     </Pantalla>
-  );
-}
-
-function EnLaMesa({ sesion, alSalir }: { sesion: SesionComensal; alSalir: () => void }) {
-  const otros = sesion.comensales.filter((c) => c.id !== sesion.yo.id);
-  return (
-    <Pantalla tema={sesion.negocio.tema}>
-      <Encabezado mesa={{ numero: sesion.mesa.numero, negocio: sesion.negocio }} />
-      <section className="flex flex-col gap-4" aria-labelledby="quienes">
-        <h1 id="quienes" className="text-display">
-          ¿Qué pide el parche?
-        </h1>
-        <ul className="flex flex-wrap gap-4">
-          <Persona nombre={sesion.yo.nombre} esYo posicion={0} />
-          {otros.map((c, i) => (
-            <Persona key={c.id} nombre={c.nombre} posicion={i} />
-          ))}
-        </ul>
-      </section>
-
-      <div className="flex flex-1 flex-col gap-4">
-        {sesion.estado === "CUENTA_PEDIDA" ? (
-          <Aviso icono="cuenta">La cuenta ya se pidió. Si quieren pedir algo más, llama al mesero.</Aviso>
-        ) : (
-          !sesion.yo.confirmado && (
-            <Aviso icono="espera">
-              Tu primer pedido llegará a la cocina cuando el mesero confirme que estás en la mesa.
-            </Aviso>
-          )
-        )}
-        <p className="text-body text-ink-muted">Aquí vas a ver el menú para pedir.</p>
-      </div>
-
-      <button type="button" onClick={alSalir} className="h-12 self-start rounded-md px-1 text-label text-ink-muted underline">
-        No soy {sesion.yo.nombre}
-      </button>
-    </Pantalla>
-  );
-}
-
-function Persona({ nombre, esYo = false, posicion }: { nombre: string; esYo?: boolean; posicion: number }) {
-  return (
-    <li className="flex w-16 flex-col items-center gap-1 text-center">
-      <Avatar nombre={nombre} esYo={esYo} color={colorRelativo(esYo, posicion)} />
-      <span className="w-full truncate text-small text-ink-muted">{esYo ? `${nombre} (tú)` : nombre}</span>
-    </li>
   );
 }
 

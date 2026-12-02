@@ -1,0 +1,718 @@
+"use client";
+
+import { CircleAlert, Clock, Minus, Plus, ReceiptText } from "lucide-react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Avatar, colorRelativo, type ColorComensal } from "@/components/Avatar";
+import { Hoja } from "@/components/Hoja";
+import { Logotipo } from "@/components/Logotipo";
+import { ErrorApi } from "@/lib/api";
+import { formatearPesos } from "@/lib/formato";
+import type { NegocioResumen } from "@/lib/mesa";
+import {
+  agregarAlCarrito,
+  cambiarItem,
+  estadoDelPedido,
+  menuComensal,
+  mesaComensal,
+  pedir,
+  quitarItem,
+  type ItemMesa,
+  type MenuComensal,
+  type MesaComensal,
+  type PersonaMesa,
+  type ProductoMenu,
+} from "@/lib/pedidos";
+
+const CADA = 10_000;
+
+type Hojas =
+  | null
+  | { tipo: "producto"; producto: ProductoMenu; item?: ItemMesa }
+  | { tipo: "pedido" }
+  | { tipo: "mesa" };
+
+type Aviso = { texto: string; error: boolean } | null;
+
+type Props = {
+  negocio: NegocioResumen;
+  numeroMesa: number;
+  /** El lugar de la persona terminó (la quitaron, se cerró la mesa…): 401 de la API. */
+  alTerminar: (error: ErrorApi) => void;
+  /** "No soy yo": borra la cookie en este navegador. */
+  alSalir: () => void;
+};
+
+/** El menú de la mesa: elegir, ver lo que elige cada uno y "Pedir". Docs: docs/diseno, "Patrones del menú del cliente". */
+export function MenuMesa({ negocio, numeroMesa, alTerminar, alSalir }: Props) {
+  const [menu, setMenu] = useState<MenuComensal | null>(null);
+  const [mesa, setMesa] = useState<MesaComensal | null>(null);
+  const [hoja, setHoja] = useState<Hojas>(null);
+  const [aviso, setAviso] = useState<Aviso>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const terminar = useRef(alTerminar);
+  useEffect(() => {
+    terminar.current = alTerminar;
+  });
+
+  const manejarError = useCallback((e: unknown) => {
+    if (e instanceof ErrorApi && e.status === 401) {
+      terminar.current(e);
+      return;
+    }
+    setAviso({ texto: e instanceof ErrorApi ? e.message : "No pudimos hacerlo. Intenta de nuevo.", error: true });
+  }, []);
+
+  // Carga del menú y de la mesa; la mesa se actualiza cada 10 s (el tiempo real llega en el bloque 6).
+  useEffect(() => {
+    let vivo = true;
+    menuComensal().then((m) => vivo && setMenu(m)).catch(manejarError);
+    const actualizar = () =>
+      mesaComensal()
+        .then((m) => vivo && setMesa(m))
+        .catch((e) => vivo && e instanceof ErrorApi && e.status === 401 && terminar.current(e));
+    void actualizar();
+    const intervalo = window.setInterval(actualizar, CADA);
+    return () => {
+      vivo = false;
+      window.clearInterval(intervalo);
+    };
+  }, [manejarError]);
+
+  useEffect(() => {
+    if (!aviso) return;
+    const t = window.setTimeout(() => setAviso(null), 6000);
+    return () => window.clearTimeout(t);
+  }, [aviso]);
+
+  async function hacer(accion: () => Promise<MesaComensal>, exito?: string) {
+    setOcupado(true);
+    try {
+      setMesa(await accion());
+      if (exito) setAviso({ texto: exito, error: false });
+      return true;
+    } catch (e) {
+      manejarError(e);
+      // Un producto que se agotó: se recarga la mesa para marcarlo en el carrito.
+      if (e instanceof ErrorApi && e.codigo === "PRODUCTO_NO_DISPONIBLE") {
+        mesaComensal().then(setMesa).catch(() => undefined);
+        menuComensal().then(setMenu).catch(() => undefined);
+      }
+      return false;
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  const yo = mesa?.personas.find((p) => p.id === mesa.idYo) ?? null;
+  const otros = useMemo(() => mesa?.personas.filter((p) => p.id !== mesa.idYo) ?? [], [mesa]);
+  const colorDe = useCallback(
+    (persona: PersonaMesa): ColorComensal => colorRelativo(persona.id === mesa?.idYo, otros.indexOf(persona)),
+    [mesa?.idYo, otros],
+  );
+  const abierta = mesa?.estado === "ABIERTA";
+
+  if (!menu || !mesa || !yo) {
+    return (
+      <main className="flex flex-1 items-center justify-center px-5 py-6">
+        <p className="text-small text-ink-muted" role="status">
+          Cargando el menú…
+        </p>
+      </main>
+    );
+  }
+
+  return (
+    <div data-theme={negocio.tema} className="flex flex-1 flex-col bg-ground text-ink">
+      {/* Franja del área segura de arriba (barra de estado del iPhone): el menú no se ve pasar por detrás. */}
+      <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-20 h-[env(safe-area-inset-top,0px)] bg-ground" />
+      <div className="mx-auto flex w-full max-w-[480px] flex-1 flex-col pb-44">
+        <header className="flex items-start justify-between gap-3 px-5 pt-6">
+          <Logotipo />
+          <div className="flex flex-col items-end gap-1 text-right text-small text-ink-muted">
+            <span>
+              {negocio.nombre}, mesa {numeroMesa}
+            </span>
+            {negocio.demo && <span>Demo</span>}
+          </div>
+        </header>
+
+        <section className="flex flex-col gap-4 px-5 pt-6" aria-labelledby="saludo">
+          <h1 id="saludo" className="text-display">
+            ¿Qué pide el parche?
+          </h1>
+          <ul className="sin-barra -mx-5 flex gap-4 overflow-x-auto px-5" aria-label="Quiénes están en la mesa">
+            {[yo, ...otros].map((p) => (
+              <li key={p.id} className="flex w-16 shrink-0 flex-col items-center gap-1 text-center">
+                <Avatar nombre={p.nombre} color={colorDe(p)} esYo={p.id === yo.id} />
+                <span className="w-full truncate text-small text-ink-muted">{p.id === yo.id ? `${p.nombre} (tú)` : p.nombre}</span>
+              </li>
+            ))}
+          </ul>
+          {!abierta ? (
+            <Nota icono="cuenta">La cuenta ya se pidió. Si quieren pedir algo más, llama al mesero.</Nota>
+          ) : (
+            !mesa.yoConfirmado && (
+              <Nota icono="espera">Tus pedidos llegan a la cocina cuando el mesero confirme que estás en la mesa.</Nota>
+            )
+          )}
+        </section>
+
+        <Categorias menu={menu}>
+          {(categoria) => (
+            <ul className="flex flex-col">
+              {categoria.productos.map((producto) => (
+                <FilaProducto
+                  key={producto.id}
+                  producto={producto}
+                  mesa={mesa}
+                  colorDe={colorDe}
+                  puedePedir={abierta}
+                  ocupado={ocupado}
+                  alAbrir={() => setHoja({ tipo: "producto", producto })}
+                  alAgregar={() => hacer(() => agregarAlCarrito(producto.id, 1, null))}
+                  alVerMiPedido={() => setHoja({ tipo: "pedido" })}
+                />
+              ))}
+            </ul>
+          )}
+        </Categorias>
+      </div>
+
+      <footer className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-ground pt-4 pb-segura">
+        <div className="mx-auto flex w-full max-w-[480px] flex-col gap-3 px-5">
+          <div aria-live="polite" className="min-h-0">
+            {aviso && (
+              <p className={`flex items-start gap-2 text-small ${aviso.error ? "text-danger" : "text-ink"}`}>
+                {aviso.error && <CircleAlert size={18} strokeWidth={2} aria-hidden="true" className="shrink-0" />}
+                {aviso.texto}
+              </p>
+            )}
+          </div>
+          <p className="text-small text-ink-muted">Pedido en la mesa: {formatearPesos(mesa.totalMesa)}</p>
+          <div className="flex gap-3">
+            <button
+              type="button"
+              onClick={() => setHoja({ tipo: "mesa" })}
+              className={`h-14 rounded-lg bg-surface px-4 text-label text-ink ${yo.carrito.length > 0 && abierta ? "shrink-0" : "flex-1"}`}
+            >
+              La mesa
+            </button>
+            {yo.carrito.length > 0 && abierta && (
+              <button
+                type="button"
+                onClick={() => setHoja({ tipo: "pedido" })}
+                className="flex h-14 flex-1 items-center justify-between rounded-lg bg-accent px-4 text-label text-on-accent"
+              >
+                <span>Pedir</span>
+                <span>{formatearPesos(yo.totalCarrito)}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </footer>
+
+      {hoja?.tipo === "producto" && (
+        <HojaProducto
+          producto={hoja.producto}
+          item={hoja.item}
+          ocupado={ocupado}
+          alCerrar={() => setHoja(hoja.item ? { tipo: "pedido" } : null)}
+          alGuardar={async (cantidad, nota) => {
+            const ok = await hacer(
+              () => (hoja.item ? cambiarItem(hoja.item.id, cantidad, nota) : agregarAlCarrito(hoja.producto.id, cantidad, nota)),
+              hoja.item ? undefined : `Agregaste ${hoja.producto.nombre} a tu carrito.`,
+            );
+            if (ok) setHoja(hoja.item ? { tipo: "pedido" } : null);
+          }}
+          alQuitar={
+            hoja.item
+              ? async () => {
+                  const item = hoja.item!;
+                  if (await hacer(() => quitarItem(item.id))) setHoja({ tipo: "pedido" });
+                }
+              : undefined
+          }
+        />
+      )}
+
+      {hoja?.tipo === "pedido" && (
+        <HojaMiPedido
+          yo={yo}
+          confirmado={mesa.yoConfirmado}
+          ocupado={ocupado}
+          productos={menu}
+          alCerrar={() => setHoja(null)}
+          alCambiar={(item, producto) => setHoja({ tipo: "producto", producto, item })}
+          alQuitar={(item) => hacer(() => quitarItem(item.id))}
+          alPedir={async () => {
+            const ok = await hacer(
+              pedir,
+              mesa.yoConfirmado
+                ? "Listo, tu pedido va para la cocina."
+                : "Tu pedido está guardado. Llega a la cocina cuando el mesero confirme que estás en la mesa.",
+            );
+            if (ok) setHoja(null);
+          }}
+        />
+      )}
+
+      {hoja?.tipo === "mesa" && (
+        <HojaLaMesa mesa={mesa} yo={yo} otros={otros} colorDe={colorDe} alCerrar={() => setHoja(null)} alSalir={alSalir} />
+      )}
+    </div>
+  );
+}
+
+// -----------------------------------------------------------------------------------------------
+// Categorías: chips fijos arriba y una sección por categoría
+
+function Categorias({
+  menu,
+  children,
+}: {
+  menu: MenuComensal;
+  children: (categoria: MenuComensal["categorias"][number]) => React.ReactNode;
+}) {
+  const [activa, setActiva] = useState(menu.categorias[0]?.id ?? 0);
+  const fila = useRef<HTMLUListElement>(null);
+  const id = useId();
+
+  // El chip seleccionado sigue a la sección que se está leyendo.
+  useEffect(() => {
+    const observador = new IntersectionObserver(
+      (entradas) => {
+        const visible = entradas.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+        if (visible) setActiva(Number(visible.target.getAttribute("data-categoria")));
+      },
+      { rootMargin: "-140px 0px -55% 0px" },
+    );
+    document.querySelectorAll(`[data-menu="${id}"]`).forEach((s) => observador.observe(s));
+    return () => observador.disconnect();
+  }, [menu, id]);
+
+  // El chip activo siempre a la vista dentro de la fila.
+  useEffect(() => {
+    fila.current?.querySelector(`[data-chip="${activa}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [activa]);
+
+  return (
+    <>
+      <nav aria-label="Categorías" className="sticky top-[env(safe-area-inset-top,0px)] z-10 mt-6 bg-ground py-3">
+        <ul ref={fila} className="sin-barra flex gap-2 overflow-x-auto px-5">
+          {menu.categorias.map((c) => (
+            <li key={c.id}>
+              <button
+                type="button"
+                data-chip={c.id}
+                aria-current={c.id === activa ? "true" : undefined}
+                onClick={() => {
+                  setActiva(c.id);
+                  document.getElementById(`${id}-${c.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }}
+                className={`h-11 whitespace-nowrap rounded-md px-4 text-label ${
+                  c.id === activa ? "bg-ink text-on-ink" : "bg-surface text-ink"
+                }`}
+              >
+                {c.nombre}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      {menu.categorias.map((c) => (
+        <section
+          key={c.id}
+          id={`${id}-${c.id}`}
+          data-menu={id}
+          data-categoria={c.id}
+          aria-labelledby={`${id}-${c.id}-titulo`}
+          className="flex scroll-mt-20 flex-col gap-1 px-5 pt-4"
+        >
+          <h2 id={`${id}-${c.id}-titulo`} className="text-title">
+            {c.nombre}
+          </h2>
+          {children(c)}
+        </section>
+      ))}
+    </>
+  );
+}
+
+// -----------------------------------------------------------------------------------------------
+// Un producto del menú
+
+function FilaProducto({
+  producto,
+  mesa,
+  colorDe,
+  puedePedir,
+  ocupado,
+  alAbrir,
+  alAgregar,
+  alVerMiPedido,
+}: {
+  producto: ProductoMenu;
+  mesa: MesaComensal;
+  colorDe: (p: PersonaMesa) => ColorComensal;
+  puedePedir: boolean;
+  ocupado: boolean;
+  alAbrir: () => void;
+  alAgregar: () => void;
+  alVerMiPedido: () => void;
+}) {
+  const miCarrito = mesa.personas
+    .find((p) => p.id === mesa.idYo)
+    ?.carrito.filter((i) => i.idProducto === producto.id)
+    .reduce((suma, i) => suma + i.cantidad, 0) ?? 0;
+  // Quiénes lo eligieron o lo pidieron (sin contar el carrito propio, que va a la derecha).
+  const quienes = mesa.personas
+    .map((p) => {
+      const enCarrito = p.id === mesa.idYo ? 0 : p.carrito.filter((i) => i.idProducto === producto.id).reduce((s, i) => s + i.cantidad, 0);
+      const pedidos = p.pedidos
+        .filter((pe) => pe.estado !== "CANCELADO")
+        .flatMap((pe) => pe.items)
+        .filter((i) => i.idProducto === producto.id)
+        .reduce((s, i) => s + i.cantidad, 0);
+      return { persona: p, cantidad: enCarrito + pedidos };
+    })
+    .filter((q) => q.cantidad > 0);
+
+  return (
+    <li className="flex items-center gap-3 border-b border-line py-4 last:border-b-0">
+      <button
+        type="button"
+        onClick={alAbrir}
+        disabled={!producto.disponible || !puedePedir}
+        className="flex min-w-0 flex-1 flex-col items-start gap-1 text-left"
+      >
+        <span className={`text-heading ${producto.disponible ? "" : "text-ink-muted"}`}>{producto.nombre}</span>
+        <span className="text-small text-ink-muted">{producto.disponible ? formatearPesos(producto.precio) : "Agotado"}</span>
+        {quienes.length > 0 && (
+          <span className="flex flex-wrap gap-2">
+            {quienes.map(({ persona, cantidad }) => (
+              <span key={persona.id} className="flex items-center gap-1 text-small text-ink-muted">
+                <MiniAvatar nombre={persona.nombre} color={colorDe(persona)} esYo={persona.id === mesa.idYo} />
+                <span>
+                  <span className="sr-only">{persona.id === mesa.idYo ? "Tú pediste" : `${persona.nombre}:`} </span>
+                  {cantidad}
+                </span>
+              </span>
+            ))}
+          </span>
+        )}
+      </button>
+      {producto.disponible && puedePedir && (
+        miCarrito > 0 ? (
+          <button
+            type="button"
+            onClick={alVerMiPedido}
+            aria-label={`${miCarrito} de ${producto.nombre} en tu carrito. Ver tu pedido`}
+            className="flex size-11 shrink-0 items-center justify-center rounded-md bg-accent text-label text-on-accent"
+          >
+            {miCarrito}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={alAgregar}
+            disabled={ocupado}
+            aria-label={`Agregar ${producto.nombre}`}
+            className="flex size-11 shrink-0 items-center justify-center rounded-md bg-surface text-ink"
+          >
+            <Plus size={20} strokeWidth={2} aria-hidden="true" />
+          </button>
+        )
+      )}
+    </li>
+  );
+}
+
+const RELLENO: Record<ColorComensal, string> = {
+  accent: "bg-accent",
+  "comensal-2": "bg-comensal-2",
+  "comensal-3": "bg-comensal-3",
+};
+
+function MiniAvatar({ nombre, color, esYo }: { nombre: string; color: ColorComensal; esYo: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      title={nombre}
+      className={`flex h-6 min-w-6 items-center justify-center rounded-pill px-1 text-small text-on-accent ${RELLENO[color]}`}
+    >
+      {esYo ? "Tú" : nombre.trim()[0]?.toLocaleUpperCase("es-CO")}
+    </span>
+  );
+}
+
+// -----------------------------------------------------------------------------------------------
+// Hojas
+
+function HojaProducto({
+  producto,
+  item,
+  ocupado,
+  alCerrar,
+  alGuardar,
+  alQuitar,
+}: {
+  producto: ProductoMenu;
+  item?: ItemMesa;
+  ocupado: boolean;
+  alCerrar: () => void;
+  alGuardar: (cantidad: number, nota: string | null) => void;
+  alQuitar?: () => void;
+}) {
+  const id = useId();
+  const [cantidad, setCantidad] = useState(item?.cantidad ?? 1);
+  const [nota, setNota] = useState(item?.nota ?? "");
+  const total = producto.precio * cantidad;
+
+  return (
+    <Hoja
+      titulo={producto.nombre}
+      alCerrar={alCerrar}
+      pie={
+        <div className="flex flex-col gap-3">
+          <button
+            type="button"
+            disabled={ocupado}
+            onClick={() => alGuardar(cantidad, nota.trim() ? nota.trim() : null)}
+            className="flex h-14 w-full items-center justify-between rounded-lg bg-accent px-4 text-label text-on-accent disabled:opacity-70"
+          >
+            <span>{item ? "Guardar cambios" : "Agregar"}</span>
+            <span>{formatearPesos(total)}</span>
+          </button>
+          {alQuitar && (
+            <button type="button" disabled={ocupado} onClick={alQuitar} className="h-12 w-full rounded-lg bg-surface px-4 text-label">
+              Quitar del carrito
+            </button>
+          )}
+        </div>
+      }
+    >
+      <div className="flex flex-col gap-5">
+        {producto.descripcion && <p className="text-body text-ink-muted">{producto.descripcion}</p>}
+        <p className="text-heading">{formatearPesos(producto.precio)}</p>
+
+        <div className="flex items-center gap-4">
+          <span className="text-label" id={`${id}-cantidad`}>
+            Cantidad
+          </span>
+          <div className="flex items-center gap-3" role="group" aria-labelledby={`${id}-cantidad`}>
+            <button
+              type="button"
+              onClick={() => setCantidad((c) => Math.max(1, c - 1))}
+              disabled={cantidad <= 1}
+              aria-label="Uno menos"
+              className="flex size-11 items-center justify-center rounded-md bg-surface disabled:opacity-50"
+            >
+              <Minus size={20} strokeWidth={2} aria-hidden="true" />
+            </button>
+            <span className="w-8 text-center text-heading" aria-live="polite">
+              {cantidad}
+            </span>
+            <button
+              type="button"
+              onClick={() => setCantidad((c) => Math.min(50, c + 1))}
+              disabled={cantidad >= 50}
+              aria-label="Uno más"
+              className="flex size-11 items-center justify-center rounded-md bg-surface disabled:opacity-50"
+            >
+              <Plus size={20} strokeWidth={2} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <label htmlFor={`${id}-nota`} className="text-label">
+            ¿Algo especial?
+          </label>
+          <input
+            id={`${id}-nota`}
+            value={nota}
+            onChange={(e) => setNota(e.target.value)}
+            maxLength={140}
+            placeholder="Ej.: sin cebolla"
+            className="h-12 w-full rounded-md border border-line bg-surface px-4 text-body text-ink"
+          />
+        </div>
+      </div>
+    </Hoja>
+  );
+}
+
+function HojaMiPedido({
+  yo,
+  confirmado,
+  ocupado,
+  productos,
+  alCerrar,
+  alCambiar,
+  alQuitar,
+  alPedir,
+}: {
+  yo: PersonaMesa;
+  confirmado: boolean;
+  ocupado: boolean;
+  productos: MenuComensal;
+  alCerrar: () => void;
+  alCambiar: (item: ItemMesa, producto: ProductoMenu) => void;
+  alQuitar: (item: ItemMesa) => void;
+  alPedir: () => void;
+}) {
+  const porId = new Map(productos.categorias.flatMap((c) => c.productos).map((p) => [p.id, p]));
+  const agotados = yo.carrito.filter((i) => !i.disponible).length;
+
+  return (
+    <Hoja
+      titulo="Tu pedido"
+      alCerrar={alCerrar}
+      pie={
+        yo.carrito.length > 0 ? (
+          <div className="flex flex-col gap-3">
+            {!confirmado && (
+              <p className="text-small text-ink-muted">Llega a la cocina cuando el mesero confirme que estás en la mesa.</p>
+            )}
+            <button
+              type="button"
+              disabled={ocupado || agotados > 0}
+              onClick={alPedir}
+              className="flex h-14 w-full items-center justify-between rounded-lg bg-accent px-4 text-label text-on-accent disabled:opacity-70"
+            >
+              <span>{ocupado ? "Pidiendo…" : "Pedir"}</span>
+              <span>{formatearPesos(yo.totalCarrito)}</span>
+            </button>
+          </div>
+        ) : undefined
+      }
+    >
+      {yo.carrito.length === 0 ? (
+        <p className="text-body text-ink-muted">Tu carrito está vacío. Agrega algo del menú.</p>
+      ) : (
+        <ul className="flex flex-col">
+          {yo.carrito.map((item) => {
+            const producto = porId.get(item.idProducto);
+            return (
+              <li key={item.id} className="flex flex-col gap-2 border-b border-line py-4 last:border-b-0">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <span className="text-heading">
+                      {item.cantidad} × {item.nombre}
+                    </span>
+                    {item.nota && <span className="text-small text-ink-muted">{item.nota}</span>}
+                  </div>
+                  <span className="text-label">{formatearPesos(item.subtotal)}</span>
+                </div>
+                {!item.disponible && (
+                  <p className="flex items-center gap-2 text-small text-danger">
+                    <CircleAlert size={18} strokeWidth={2} aria-hidden="true" className="shrink-0" />
+                    Ya no está disponible. Quítalo para poder pedir.
+                  </p>
+                )}
+                <div className="flex gap-2">
+                  {item.disponible && producto && (
+                    <button type="button" onClick={() => alCambiar(item, producto)} className="h-11 rounded-md bg-surface px-3 text-label">
+                      Cambiar
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={ocupado}
+                    onClick={() => alQuitar(item)}
+                    aria-label={`Quitar ${item.nombre} del carrito`}
+                    className="h-11 rounded-md bg-surface px-3 text-label"
+                  >
+                    Quitar
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Hoja>
+  );
+}
+
+function HojaLaMesa({
+  mesa,
+  yo,
+  otros,
+  colorDe,
+  alCerrar,
+  alSalir,
+}: {
+  mesa: MesaComensal;
+  yo: PersonaMesa;
+  otros: PersonaMesa[];
+  colorDe: (p: PersonaMesa) => ColorComensal;
+  alCerrar: () => void;
+  alSalir: () => void;
+}) {
+  return (
+    <Hoja titulo="La mesa" alCerrar={alCerrar}>
+      <div className="flex flex-col gap-6">
+        {[yo, ...otros].map((persona) => (
+          <section key={persona.id} className="flex flex-col gap-3" aria-label={persona.nombre}>
+            <div className="flex items-center gap-3">
+              <Avatar nombre={persona.nombre} color={colorDe(persona)} esYo={persona.id === yo.id} />
+              <div className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate text-heading">{persona.id === yo.id ? `${persona.nombre} (tú)` : persona.nombre}</span>
+                <span className="text-small text-ink-muted">Pedido: {formatearPesos(persona.totalPedido)}</span>
+              </div>
+            </div>
+
+            {persona.pedidos.map((pedido) => (
+              <div key={pedido.id} className="flex flex-col gap-1 rounded-md bg-surface p-3">
+                <span className="text-label">{estadoDelPedido(pedido)}</span>
+                <Lineas items={pedido.items} tachado={pedido.estado === "CANCELADO"} />
+              </div>
+            ))}
+
+            {persona.carrito.length > 0 && (
+              <div className="flex flex-col gap-1 rounded-md border border-line p-3">
+                <span className="text-label text-ink-muted">Eligiendo</span>
+                <Lineas items={persona.carrito} />
+              </div>
+            )}
+
+            {persona.pedidos.length === 0 && persona.carrito.length === 0 && (
+              <p className="text-small text-ink-muted">Todavía no ha elegido nada.</p>
+            )}
+          </section>
+        ))}
+        <p className="border-t border-line pt-4 text-heading">Pedido en la mesa: {formatearPesos(mesa.totalMesa)}</p>
+        <button type="button" onClick={alSalir} className="h-12 self-start rounded-md px-1 text-label text-ink-muted underline">
+          No soy {yo.nombre}
+        </button>
+      </div>
+    </Hoja>
+  );
+}
+
+function Lineas({ items, tachado = false }: { items: ItemMesa[]; tachado?: boolean }) {
+  return (
+    <ul className={`flex flex-col gap-1 text-small ${tachado ? "text-ink-muted line-through" : ""}`}>
+      {items.map((i) => (
+        <li key={i.id} className="flex justify-between gap-3">
+          <span className="min-w-0">
+            {i.cantidad} × {i.nombre}
+            {i.nota && <span className="text-ink-muted">: {i.nota}</span>}
+          </span>
+          <span className="shrink-0">{formatearPesos(i.subtotal)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Nota({ icono, children }: { icono: "espera" | "cuenta"; children: React.ReactNode }) {
+  const Icono = icono === "espera" ? Clock : ReceiptText;
+  return (
+    <p className="flex items-start gap-3 text-body text-ink">
+      <Icono size={20} strokeWidth={2} aria-hidden="true" className="mt-0.5 shrink-0 text-ink-muted" />
+      {children}
+    </p>
+  );
+}

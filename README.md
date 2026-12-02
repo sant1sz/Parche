@@ -199,6 +199,19 @@ El QR de cada mesa abre `/m/{token}` en la web.
 | `POST /api/personal/sesiones/{id}/comensales/{idComensal}/retirar` | Mesero o dueño | "No está en la mesa": su cookie deja de valer. |
 | `POST /api/personal/sesiones/{id}/cerrar` | Mesero o dueño | Cierra la mesa. |
 
+### Menú, carrito y pedidos del comensal
+
+Todos con la cookie del comensal. Las respuestas del carrito y de "Pedir" devuelven la mesa actualizada.
+
+| Endpoint | Qué hace |
+| --- | --- |
+| `GET /api/comensal/menu` | Categorías activas con todos sus productos; los agotados con `disponible: false`. |
+| `GET /api/comensal/mesa` | Cada persona con su carrito (precios vigentes) y sus pedidos (estado, `enEspera`), más el total de la mesa. |
+| `POST /api/comensal/carrito` | `{ "idProducto", "cantidad", "nota" }`. Si ya hay una línea del mismo producto con la misma nota, suma. |
+| `PATCH /api/comensal/carrito/{idItem}` | `{ "cantidad", "nota" }`, solo en el carrito propio. |
+| `DELETE /api/comensal/carrito/{idItem}` | Quita una línea del carrito propio. |
+| `POST /api/comensal/pedidos` | "Pedir": envía todo el carrito propio como un pedido. Responde 409 con el carrito vacío (`CARRITO_VACIO`), con la cuenta pedida (`CUENTA_PEDIDA`) o con productos que se agotaron (`PRODUCTO_NO_DISPONIBLE`, con la lista `items`). |
+
 ### Errores
 
 Todos los errores usan el mismo cuerpo ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457), `application/problem+json`), con textos en español:
@@ -261,6 +274,18 @@ Ninguna contraseña ni hash está en el repositorio. Si cambias la variable, el 
   - En `/personal/mesas` se marcan las mesas con más de 2 horas sin actividad.
 - **Cuenta pedida.** Con la cuenta pedida se puede entrar a la mesa (por ejemplo, para ver la parte propia) pero no pedir más.
 
+## Menú y carrito
+
+- **El menú.** Es una sola lista con una sección por categoría. Los chips de categoría quedan fijos arriba al hacer scroll. Los productos agotados se ven en `ink-muted` con "Agotado", sin botón.
+- **El carrito de cada persona** vive en el servidor. Cada una edita solo el suyo, y la mesa ve lo de todos: en el menú, con los avatares de quienes eligieron o pidieron cada producto, y en "La mesa", con lo que cada uno está eligiendo y lo que ya pidió.
+- **Notas.** Cada línea puede llevar una nota de hasta 140 caracteres ("sin cebolla"). El mismo producto con otra nota es otra línea. Mientras está en el carrito se ve el precio vigente, y al pedir quedan fijos el nombre y el precio.
+- **"Pedir"** envía todo el carrito propio a la cocina. "Pagar mi parte" queda para la cuenta (bloque 9).
+  - Si un producto se agotó mientras estaba en el carrito, no se envía nada hasta quitarlo.
+  - Dos toques seguidos en "Pedir" crean un solo pedido, porque se bloquea la fila de la mesa.
+- **Pedidos retenidos.** El pedido de un comensal sin confirmar se guarda, pero la cocina no lo ve hasta que el mesero lo confirme. El cliente lo ve como "Esperando al mesero", y el mesero, como "1 pedido espera tu confirmación". Si el mesero quita a alguien sin confirmar, sus pedidos retenidos se cancelan.
+- **Actividad.** Los cambios en el carrito y los pedidos mantienen viva la sesión, siempre que el mesero ya haya confirmado a alguien en la mesa.
+- **Área segura del iPhone.** La web ocupa toda la pantalla (`viewport-fit=cover`). El contenido respeta el notch y los bordes, y el pie fijo usa `pb-segura`.
+
 ## Base de datos y datos de ejemplo
 
 - El esquema se define **solo** con migraciones versionadas en `db/migration` (`V{n}__descripcion.sql`). Las migraciones ya aplicadas no se editan.
@@ -302,7 +327,7 @@ cd backend
 .\mvnw.cmd verify
 ```
 
-Son pruebas de integración contra un PostgreSQL 18 real en Testcontainers, así que Docker tiene que estar corriendo. Cubren los endpoints del menú y de la mesa (éxito, 404, validaciones, negocios y mesas inactivos, aislamiento entre negocios), el cuerpo de error uniforme, el resultado de las migraciones, las restricciones del modelo de pedidos (una sesión por mesa, nada mezclado entre negocios ni mesas, límites del QR), los pagos que cubren a uno o varios comensales, la sesión del personal (ingreso, renovación, vencimiento, límite de intentos y permisos por rol) y la sesión de mesa (entrar, recuperar el lugar, escaneos simultáneos, confirmar, quitar, cerrar y cierres por inactividad).
+Son pruebas de integración contra un PostgreSQL 18 real en Testcontainers, así que Docker tiene que estar corriendo. Cubren los endpoints del menú y de la mesa (éxito, 404, validaciones, negocios y mesas inactivos, aislamiento entre negocios), el cuerpo de error uniforme, el resultado de las migraciones, las restricciones del modelo de pedidos (una sesión por mesa, nada mezclado entre negocios ni mesas, límites del QR), los pagos que cubren a uno o varios comensales, la sesión del personal (ingreso, renovación, vencimiento, límite de intentos y permisos por rol) la sesión de mesa (entrar, recuperar el lugar, escaneos simultáneos, confirmar, quitar, cerrar y cierres por inactividad) y el carrito y los pedidos (sumar, notas, límites, agotados, retención, actividad y doble toque en "Pedir").
 
 Para la web:
 

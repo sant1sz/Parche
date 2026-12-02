@@ -39,6 +39,8 @@ export type MesaPersonal = {
   ultimaActividadEn: string;
   revisar: boolean;
   porConfirmar: number;
+  /** Pedidos que la cocina todavía no ve porque su comensal está sin confirmar. */
+  pedidosPorConfirmar: number;
   comensales: { id: number; nombre: string; orden: number; confirmado: boolean }[];
 };
 

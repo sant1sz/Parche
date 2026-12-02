@@ -187,6 +187,15 @@ function TarjetaMesa({
         <span>Última actividad {hace(mesa.ultimaActividadEn)}</span>
       </div>
 
+      {mesa.pedidosPorConfirmar > 0 && (
+        <p className="flex items-start gap-3 text-body">
+          <Clock size={20} strokeWidth={2} aria-hidden="true" className="mt-0.5 shrink-0" />
+          {mesa.pedidosPorConfirmar === 1
+            ? "1 pedido espera tu confirmación para llegar a la cocina."
+            : `${mesa.pedidosPorConfirmar} pedidos esperan tu confirmación para llegar a la cocina.`}
+        </p>
+      )}
+
       {mesa.revisar && (
         <p className="flex items-start gap-3 text-body">
           <Clock size={20} strokeWidth={2} aria-hidden="true" className="mt-0.5 shrink-0" />
