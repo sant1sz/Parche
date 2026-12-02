@@ -45,3 +45,10 @@ test("si el monto no llega o no es un número, el aviso es genérico y nunca dic
     "Ana tiene pedidos sin confirmar. Se cancelarán: la cocina todavía no los ve.",
   );
 });
+
+test("sin el monto de pedidos pero con carrito, no afirma que tenga pedidos", () => {
+  assert.equal(
+    avisoAlQuitar({ nombre: "Beto", confirmado: false, totalPedido: undefined, totalCarrito: 5_000 }),
+    "Beto tiene $5.000 en el carrito sin enviar. Se descarta: no llega a la cocina. Si tiene pedidos enviados, se cancelarán.",
+  );
+});

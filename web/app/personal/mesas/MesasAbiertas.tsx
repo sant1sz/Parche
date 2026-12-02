@@ -13,6 +13,7 @@ import {
   mesasAbiertas,
   retirarComensal,
   type EstadoSesion,
+  type ComensalMesa,
   type MesaPersonal,
 } from "@/lib/mesa";
 import { avisoAlQuitar } from "@/lib/retirar";
@@ -32,12 +33,14 @@ export function MesasAbiertas() {
   // Sube con cada acción del mesero: una consulta que empezó antes no debe pisar su resultado.
   const version = useRef(0);
 
-  const cargar = useCallback(async () => {
+  /** Trae las mesas. Devuelve las nuevas, o null si no se pudo. */
+  const cargar = useCallback(async (): Promise<MesaPersonal[] | null> => {
     const inicio = version.current;
     try {
       const [usuario, mesas] = await Promise.all([usuarioActual(), mesasAbiertas()]);
-      if (version.current !== inicio) return;
+      if (version.current !== inicio) return mesas;
       setEstado({ tipo: "listo", usuario, mesas, sinActualizar: false });
+      return mesas;
     } catch (e) {
       if (e instanceof ErrorApi && e.status === 401) {
         window.location.replace(`${RUTA_INGRESO}?siguiente=/personal/mesas`);
@@ -51,6 +54,7 @@ export function MesasAbiertas() {
             : { tipo: "error", mensaje: e instanceof ErrorApi ? e.message : "No pudimos cargar las mesas." },
         );
       }
+      return null;
     }
   }, []);
 
@@ -154,11 +158,13 @@ function TarjetaMesa({
   alCambiar: (m: MesaPersonal) => void;
   alCerrar: (idSesion: number) => void;
   /** Vuelve a traer las mesas: por ejemplo, si el monto que se veía ya cambió. */
-  alRecargar: () => Promise<void>;
+  alRecargar: () => Promise<MesaPersonal[] | null>;
 }) {
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [preguntando, setPreguntando] = useState<"cerrar" | number | null>(null);
+  // Al preguntar si se quita a alguien se guarda lo que el mesero ve en ese momento: el aviso muestra
+  // eso, y eso se envía al servidor, aunque la actualización de cada 15 s traiga otros valores.
+  const [preguntando, setPreguntando] = useState<"cerrar" | { id: number; visto: ComensalMesa } | null>(null);
 
   async function hacer(accion: () => Promise<void>) {
     setOcupado(true);
@@ -168,10 +174,30 @@ function TarjetaMesa({
       setPreguntando(null);
     } catch (e) {
       setError(e instanceof ErrorApi ? e.message : "No pudimos hacerlo. Intenta de nuevo.");
-      // Lo que pidió la persona cambió: se trae el monto nuevo y la pregunta sigue abierta con él.
-      if (e instanceof ErrorApi && e.codigo === "MONTO_DESACTUALIZADO") void alRecargar();
     } finally {
       setOcupado(false);
+    }
+  }
+
+  /**
+   * Quita a alguien con lo que el mesero vio en el aviso. Si eso cambió (409), se traen las mesas y la
+   * pregunta sigue abierta con lo nuevo; si la persona ya no está, se cierra sin error.
+   */
+  async function quitarConLoVisto(idComensal: number, visto: ComensalMesa) {
+    try {
+      alCambiar(await retirarComensal(mesa.idSesion, idComensal, visto));
+    } catch (e) {
+      if (!(e instanceof ErrorApi && e.codigo === "MONTO_DESACTUALIZADO")) throw e;
+      const mesas = await alRecargar();
+      if (!mesas) {
+        // Sin las mesas nuevas no se puede mostrar lo actual: se cierra la pregunta con el error.
+        setPreguntando(null);
+        throw e;
+      }
+      const ahora = mesas.find((m) => m.idSesion === mesa.idSesion)?.comensales.find((x) => x.id === idComensal);
+      if (!ahora) return;
+      setPreguntando({ id: idComensal, visto: ahora });
+      throw e;
     }
   }
 
@@ -211,7 +237,8 @@ function TarjetaMesa({
 
       <ul className="flex flex-col">
         {mesa.comensales.map((c) => {
-          const aviso = preguntando === c.id ? avisoAlQuitar(c) : null;
+          const visto = preguntando !== null && preguntando !== "cerrar" && preguntando.id === c.id ? preguntando.visto : null;
+          const aviso = visto ? avisoAlQuitar(visto) : null;
           // Segunda confirmación (docs/diseno, "Acciones en listas del personal"). Si ya pidió algo, antes
           // se ve el monto y qué pasa con sus pedidos.
           const confirmacion = (
@@ -219,7 +246,7 @@ function TarjetaMesa({
               <button
                 type="button"
                 disabled={ocupado}
-                onClick={() => hacer(async () => alCambiar(await retirarComensal(mesa.idSesion, c.id, c.totalPedido)))}
+                onClick={() => hacer(async () => quitarConLoVisto(c.id, visto ?? c))}
                 className="h-11 rounded-md bg-surface px-3 text-label"
               >
                 Sí, quitar
@@ -237,10 +264,10 @@ function TarjetaMesa({
                   <span className="truncate text-heading">{c.nombre}</span>
                   <span className="text-small text-ink-muted">{c.confirmado ? "Confirmado" : "Por confirmar"}</span>
                 </div>
-                {preguntando !== c.id ? (
+                {!visto ? (
                   <button
                     type="button"
-                    onClick={() => setPreguntando(c.id)}
+                    onClick={() => setPreguntando({ id: c.id, visto: c })}
                     aria-label={`Quitar a ${c.nombre}: no está en la mesa`}
                     className="h-11 rounded-md bg-surface px-3 text-label"
                   >

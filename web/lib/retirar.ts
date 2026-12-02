@@ -23,6 +23,11 @@ export function avisoAlQuitar({ nombre, confirmado, totalPedido, totalCarrito }:
   if (montoConocido && totalPedido <= 0) {
     return conCarrito ? `${nombre} tiene ${carrito} en el carrito sin enviar. Se descarta: no llega a la cocina.` : null;
   }
+  if (!montoConocido && conCarrito) {
+    // Sin el monto de pedidos no se sabe si los tiene: se dice lo seguro (el carrito) y qué pasaría con ellos.
+    const siTiene = confirmado ? "seguirán en la cuenta de la mesa" : "se cancelarán";
+    return `${nombre} tiene ${carrito} en el carrito sin enviar. Se descarta: no llega a la cocina. Si tiene pedidos enviados, ${siTiene}.`;
+  }
   const cuanto = montoConocido ? `${formatearPesos(totalPedido)} en pedidos` : "pedidos";
   const pedidos = confirmado
     ? `${nombre} tiene ${cuanto}. Seguirán en la cuenta de la mesa.`

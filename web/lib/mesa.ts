@@ -41,8 +41,17 @@ export type MesaPersonal = {
   porConfirmar: number;
   /** Pedidos que la cocina todavía no ve porque su comensal está sin confirmar. */
   pedidosPorConfirmar: number;
-  /** totalPedido: lo que ya pidió (enviado, sin cancelados); totalCarrito: lo que no ha enviado. En pesos. */
-  comensales: { id: number; nombre: string; orden: number; confirmado: boolean; totalPedido: number; totalCarrito: number }[];
+  comensales: ComensalMesa[];
+};
+
+/** totalPedido: lo que ya pidió (enviado, sin cancelados); totalCarrito: lo que no ha enviado. En pesos. */
+export type ComensalMesa = {
+  id: number;
+  nombre: string;
+  orden: number;
+  confirmado: boolean;
+  totalPedido: number;
+  totalCarrito: number;
 };
 
 // Cliente
@@ -69,11 +78,15 @@ export const confirmarComensales = (idSesion: number, comensales: number[]) =>
     body: JSON.stringify({ comensales }),
   });
 
-/** totalPedido: el monto que vio el mesero. Si cambió, responde 409 MONTO_DESACTUALIZADO y no quita a nadie. */
-export const retirarComensal = (idSesion: number, idComensal: number, totalPedido: number) =>
+/** Con lo que el mesero vio en el aviso. Si cambió, responde 409 MONTO_DESACTUALIZADO y no quita a nadie. */
+export const retirarComensal = (
+  idSesion: number,
+  idComensal: number,
+  { totalPedido, totalCarrito, confirmado }: Pick<ComensalMesa, "totalPedido" | "totalCarrito" | "confirmado">,
+) =>
   pedirApi<MesaPersonal>(`/personal/sesiones/${idSesion}/comensales/${idComensal}/retirar`, {
     method: "POST",
-    body: JSON.stringify({ totalPedido }),
+    body: JSON.stringify({ totalPedido, totalCarrito, confirmado }),
   });
 
 export const cerrarMesa = (idSesion: number) =>
