@@ -219,6 +219,7 @@ function TarjetaMesa({
       )}
 
       <div className="mt-auto flex flex-col gap-3">
+        {/* Acción principal de la mesa: ink con on-ink (docs/diseno, "Acciones en listas del personal"). */}
         {pendientes.length > 0 && (
           <button
             type="button"
@@ -226,7 +227,7 @@ function TarjetaMesa({
             onClick={() =>
               hacer(async () => alCambiar(await confirmarComensales(mesa.idSesion, pendientes.map((c) => c.id))))
             }
-            className="h-12 rounded-lg bg-surface px-4 text-label text-ink disabled:opacity-70"
+            className="h-12 rounded-lg bg-ink px-4 text-label text-on-ink disabled:opacity-70"
           >
             {pendientes.length === 1 ? `Confirmar a ${pendientes[0].nombre}` : `Confirmar a los ${pendientes.length}`}
           </button>

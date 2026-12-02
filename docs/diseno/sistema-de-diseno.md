@@ -55,6 +55,13 @@ Este es un primer sistema, pequeño a propósito: colores en dos temas, tipograf
 - **Producto:** nombre en `heading`; debajo, precio y quién lo pidió en `small` `ink-muted`. A la derecha, el botón de agregar (`surface`) o la cantidad con el color de quien lo pidió.
 - **Pie:** total de la mesa en `small`; botón de ícono para llamar al mesero (`surface`) y la acción principal en `accent` con el monto de la parte propia.
 
+## Acciones en listas del personal
+
+- En las vistas del personal con varios elementos en la misma pantalla (por ejemplo, las mesas abiertas), `accent` no alcanza: es una sola acción principal por pantalla.
+- La **acción principal de cada elemento** (por ejemplo, "Confirmar a los 3") usa relleno `ink` con texto `on-ink`, `radius-lg` y al menos 44 px de alto.
+- Las **acciones secundarias o destructivas** del elemento ("Cerrar mesa", "Quitar") van en `surface` con texto `ink` y piden una **segunda confirmación en el mismo lugar**: "¿Cerrar la mesa 4?", con "Sí, cerrar" y "Cancelar".
+- `accent` sigue reservado para la única acción principal de la pantalla, si la hay.
+
 ## Implementación
 
 Mapea estos tokens a variables CSS y a la configuración de Tailwind (`colors`, `fontFamily`, `spacing`, `borderRadius`) con los mismos nombres, y cambia de tema con un atributo `data-theme="noche"` o `data-theme="dia"` en la raíz.

@@ -169,6 +169,51 @@ export default function PaginaDiseno() {
         </div>
       </section>
 
+      <section aria-labelledby="acciones-personal" className="flex min-w-0 flex-col gap-6">
+        <div className="flex max-w-2xl flex-col gap-2">
+          <h2 id="acciones-personal" className="text-title">
+            Acciones en listas del personal
+          </h2>
+          <p className="text-body text-ink-muted">
+            Cuando hay varios elementos en la misma pantalla, la acción principal de cada uno usa ink con on-ink. Las
+            secundarias o destructivas van en surface y piden una segunda confirmación en el mismo lugar. accent queda
+            para la única acción principal de la pantalla.
+          </p>
+        </div>
+        <div className="grid gap-6 md:grid-cols-2">
+          {temas.map((tema) => (
+            <div
+              key={tema.id}
+              data-theme={tema.id}
+              className="flex min-w-0 flex-col gap-4 rounded-lg border border-line bg-ground p-5 text-ink"
+            >
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="text-title">Mesa 4</span>
+                <span className="text-label">Por confirmar: 2</span>
+              </div>
+              <span className="text-small text-ink-muted">{tema.name}</span>
+              <span className="flex h-12 items-center justify-center rounded-lg bg-ink px-4 text-label text-on-ink">
+                Confirmar a los 2
+              </span>
+              <span className="flex h-12 items-center justify-center rounded-lg bg-surface px-4 text-label">
+                Cerrar mesa
+              </span>
+              <div className="flex flex-col gap-2">
+                <p className="text-body">¿Cerrar la mesa 4? Sus comensales ya no podrán pedir.</p>
+                <div className="flex gap-2">
+                  <span className="flex h-12 flex-1 items-center justify-center rounded-lg bg-surface px-4 text-label">
+                    Sí, cerrar
+                  </span>
+                  <span className="flex h-12 flex-1 items-center justify-center rounded-lg px-4 text-label text-ink-muted">
+                    Cancelar
+                  </span>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
       <section aria-labelledby="tipografia" className="flex min-w-0 flex-col gap-6">
         <div className="flex max-w-2xl flex-col gap-2">
           <h2 id="tipografia" className="text-title">
