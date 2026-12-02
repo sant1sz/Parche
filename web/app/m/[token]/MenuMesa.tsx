@@ -170,7 +170,8 @@ export function MenuMesa({ negocio, numeroMesa, alTerminar, alSalir }: Props) {
           <ul className="sin-barra -mx-5 flex gap-4 overflow-x-auto px-5" aria-label="Quiénes están en la mesa">
             {[yo, ...enLaMesa].map((p) => (
               <li key={p.id} className="flex max-w-40 shrink-0 items-center gap-2">
-                <Avatar nombre={p.nombre} color={colorDe(p)} esYo={p.id === yo.id} tamano="sm" />
+                {/* La inicial, como los demás: "(tú)" ya va en el nombre y el color accent lo marca. */}
+                <Avatar nombre={p.nombre} color={colorDe(p)} tamano="sm" />
                 <span className="truncate text-small text-ink-muted">{p.id === yo.id ? `${p.nombre} (tú)` : p.nombre}</span>
               </li>
             ))}
@@ -317,15 +318,29 @@ function Categorias({
     return () => observador.disconnect();
   }, [menu, id]);
 
-  // El chip activo siempre a la vista dentro de la fila.
+  // El chip activo siempre a la vista dentro de la fila, con el mismo margen lateral que los
+  // productos. Sin scrollIntoView: alinea el chip contra el borde (ignora el padding de la fila) y en
+  // Safari además puede mover la página.
   useEffect(() => {
-    fila.current?.querySelector(`[data-chip="${activa}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const ul = fila.current;
+    const chip = ul?.querySelector<HTMLElement>(`[data-chip="${activa}"]`);
+    if (!ul || !chip) return;
+    const margen = parseFloat(getComputedStyle(ul).paddingLeft) || 0;
+    const izquierda = chip.offsetLeft - ul.offsetLeft;
+    const derecha = izquierda + chip.offsetWidth;
+    if (izquierda - margen < ul.scrollLeft) {
+      ul.scrollTo({ left: izquierda - margen, behavior: "smooth" });
+    } else if (derecha + margen > ul.scrollLeft + ul.clientWidth) {
+      ul.scrollTo({ left: derecha + margen - ul.clientWidth, behavior: "smooth" });
+    }
   }, [activa]);
 
   return (
     <>
       <nav aria-label="Categorías" className="sticky top-[env(safe-area-inset-top,0px)] z-10 mt-2 bg-ground py-3">
-        <ul ref={fila} className="sin-barra flex gap-2 overflow-x-auto px-5">
+        {/* Margen final con un espacio vacío (w-3 + gap-2 = space-5): Safari no cuenta el padding final
+            de una fila flex con scroll, y el último chip quedaría pegado al borde. */}
+        <ul ref={fila} className="sin-barra flex gap-2 overflow-x-auto pl-5 after:w-3 after:shrink-0 after:content-['']">
           {menu.categorias.map((c) => (
             <li key={c.id}>
               <button
@@ -560,7 +575,7 @@ function HojaProducto({
             value={nota}
             onChange={(e) => setNota(e.target.value)}
             maxLength={140}
-            placeholder="Ej.: sin cebolla"
+            placeholder="Ej.: sin cebolla, poco azúcar"
             className="h-12 w-full rounded-md border border-line bg-surface px-4 text-body text-ink"
           />
         </div>
