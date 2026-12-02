@@ -1,0 +1,127 @@
+package com.sant1sz.parche.model;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.time.Instant;
+
+/** Un envío a la cocina de un comensal. Sus ítems son los que tienen este pedido. */
+@Entity
+@Table(name = "pedido")
+public class Pedido {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "id_negocio", nullable = false)
+    private Long idNegocio;
+
+    @Column(name = "id_sesion", nullable = false)
+    private Long idSesion;
+
+    @Column(name = "id_comensal", nullable = false)
+    private Long idComensal;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private EstadoPedido estado = EstadoPedido.RECIBIDO;
+
+    @Column(name = "creado_en", nullable = false)
+    private Instant creadoEn;
+
+    @Column(name = "en_preparacion_en")
+    private Instant enPreparacionEn;
+
+    @Column(name = "listo_en")
+    private Instant listoEn;
+
+    @Column(name = "entregado_en")
+    private Instant entregadoEn;
+
+    @Column(name = "cancelado_en")
+    private Instant canceladoEn;
+
+    protected Pedido() {
+    }
+
+    public Pedido(Long idNegocio, Long idSesion, Long idComensal) {
+        this.idNegocio = idNegocio;
+        this.idSesion = idSesion;
+        this.idComensal = idComensal;
+        this.creadoEn = Instant.now();
+    }
+
+    /**
+     * Cambia el estado y registra cuándo. Solo avanza: RECIBIDO → EN_PREPARACION → LISTO → ENTREGADO.
+     * Se puede cancelar mientras no esté listo. ENTREGADO y CANCELADO son finales.
+     */
+    public void cambiarEstado(EstadoPedido nuevo) {
+        if (!puedePasarA(nuevo)) {
+            throw new IllegalStateException("Un pedido " + estado + " no puede pasar a " + nuevo + ".");
+        }
+        Instant ahora = Instant.now();
+        switch (nuevo) {
+            case EN_PREPARACION -> enPreparacionEn = ahora;
+            case LISTO -> listoEn = ahora;
+            case ENTREGADO -> entregadoEn = ahora;
+            case CANCELADO -> canceladoEn = ahora;
+            case RECIBIDO -> throw new IllegalStateException("Un pedido no puede volver a RECIBIDO.");
+        }
+        estado = nuevo;
+    }
+
+    public boolean puedePasarA(EstadoPedido nuevo) {
+        return switch (estado) {
+            case RECIBIDO -> nuevo == EstadoPedido.EN_PREPARACION || nuevo == EstadoPedido.CANCELADO;
+            case EN_PREPARACION -> nuevo == EstadoPedido.LISTO || nuevo == EstadoPedido.CANCELADO;
+            case LISTO -> nuevo == EstadoPedido.ENTREGADO;
+            case ENTREGADO, CANCELADO -> false;
+        };
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public Long getIdNegocio() {
+        return idNegocio;
+    }
+
+    public Long getIdSesion() {
+        return idSesion;
+    }
+
+    public Long getIdComensal() {
+        return idComensal;
+    }
+
+    public EstadoPedido getEstado() {
+        return estado;
+    }
+
+    public Instant getCreadoEn() {
+        return creadoEn;
+    }
+
+    public Instant getEnPreparacionEn() {
+        return enPreparacionEn;
+    }
+
+    public Instant getListoEn() {
+        return listoEn;
+    }
+
+    public Instant getEntregadoEn() {
+        return entregadoEn;
+    }
+
+    public Instant getCanceladoEn() {
+        return canceladoEn;
+    }
+}

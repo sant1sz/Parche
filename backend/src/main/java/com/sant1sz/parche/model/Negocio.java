@@ -35,7 +35,31 @@ public class Negocio {
     @Column(nullable = false)
     private boolean activo = true;
 
+    /** Tema visual del menú y la cocina. Lo elige el negocio. */
+    @Column(nullable = false, length = 10)
+    private Tema tema = Tema.NOCHE;
+
+    /** Llave de Bre-B que el negocio escribe. {@code null} si no tiene (por ejemplo, la demo). */
+    @Column(name = "breb_llave", length = 100)
+    private String brebLlave;
+
+    /** Titular de la llave, para que el cliente confirme a quién le paga. */
+    @Column(name = "breb_titular", length = 120)
+    private String brebTitular;
+
     protected Negocio() {
+    }
+
+    public Tema getTema() {
+        return tema;
+    }
+
+    public String getBrebLlave() {
+        return brebLlave;
+    }
+
+    public String getBrebTitular() {
+        return brebTitular;
     }
 
     public Long getId() {
