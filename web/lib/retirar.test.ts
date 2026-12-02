@@ -30,3 +30,18 @@ test("el carrito sin enviar se menciona: solo, o después de los pedidos", () =>
 test("sin pedidos ni carrito no hay aviso", () => {
   assert.equal(avisoAlQuitar({ nombre: "Beto", confirmado: true, totalPedido: 0, totalCarrito: 0 }), null);
 });
+
+test("si el monto no llega o no es un número, el aviso es genérico y nunca dice $NaN", () => {
+  assert.equal(
+    avisoAlQuitar({ nombre: "Beto", confirmado: true }),
+    "Beto tiene pedidos. Seguirán en la cuenta de la mesa.",
+  );
+  assert.equal(
+    avisoAlQuitar({ nombre: "Beto", confirmado: true, totalPedido: Number.NaN, totalCarrito: Number.NaN }),
+    "Beto tiene pedidos. Seguirán en la cuenta de la mesa.",
+  );
+  assert.equal(
+    avisoAlQuitar({ nombre: "Ana", confirmado: false, totalPedido: null }),
+    "Ana tiene pedidos sin confirmar. Se cancelarán: la cocina todavía no los ve.",
+  );
+});
