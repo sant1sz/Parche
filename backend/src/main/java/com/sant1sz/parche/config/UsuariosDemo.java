@@ -5,6 +5,7 @@ import com.sant1sz.parche.model.Rol;
 import com.sant1sz.parche.model.Usuario;
 import com.sant1sz.parche.repository.NegocioRepository;
 import com.sant1sz.parche.repository.UsuarioRepository;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -22,7 +23,9 @@ import org.springframework.transaction.annotation.Transactional;
  * son ficticias, como todo el negocio demo.
  *
  * <p>No va en SQL para que ninguna contraseña ni hash quede en el repositorio: la contraseña sale de
- * DEMO_CONTRASENA_PERSONAL y es la misma para los tres. Sin ella (o si es corta) no se crea ninguno.
+ * DEMO_CONTRASENA_PERSONAL y es la misma para los tres. Sin ella, si tiene menos de 10 caracteres o
+ * si pasa de 72 bytes (el límite de BCrypt), no se crea ninguno y el log dice por qué: el backend
+ * arranca igual.
  * Si la variable cambia, el siguiente arranque actualiza el hash. Los correos usan el dominio
  * reservado .example, que nunca existirá.
  */
@@ -35,6 +38,7 @@ public class UsuariosDemo implements ApplicationRunner {
     public static final String CORREO_MESERO = "mesero@cafelaceiba.example";
     public static final String CORREO_COCINA = "cocina@cafelaceiba.example";
     public static final int LONGITUD_MINIMA = 10;
+    public static final int BYTES_MAXIMOS = 72;
 
     private static final Logger log = LoggerFactory.getLogger(UsuariosDemo.class);
 
@@ -72,6 +76,12 @@ public class UsuariosDemo implements ApplicationRunner {
         if (contrasena.length() < LONGITUD_MINIMA) {
             log.warn("DEMO_CONTRASENA_PERSONAL tiene menos de {} caracteres: no se crean usuarios de la demo.",
                     LONGITUD_MINIMA);
+            return;
+        }
+        if (contrasena.getBytes(StandardCharsets.UTF_8).length > BYTES_MAXIMOS) {
+            // BCrypt solo usa los primeros 72 bytes y Spring rechaza contraseñas más largas.
+            log.warn("DEMO_CONTRASENA_PERSONAL pasa de {} bytes (UTF-8): no se crean usuarios de la demo.",
+                    BYTES_MAXIMOS);
             return;
         }
         Optional<Negocio> negocio = negocios.findBySlug(SLUG_NEGOCIO);

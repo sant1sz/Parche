@@ -45,12 +45,13 @@ class UsuariosDemoTest extends IntegracionTest {
     }
 
     @Test
-    @DisplayName("sin contraseña, o con una de menos de 10 caracteres, no se crea ningún usuario")
+    @DisplayName("sin contraseña, con una de menos de 10 caracteres o de más de 72 bytes, no se crea ningún usuario (y no falla)")
     void sinContrasenaNoCrea() {
         borrarPersonalDemo();
 
         correr("");
         correr("corta");
+        correr("ñ".repeat(40)); // 40 caracteres, pero 80 bytes en UTF-8: más de lo que acepta BCrypt
         assertThat(CORREOS).allSatisfy(correo -> assertThat(usuarios.buscarPorCorreo(correo)).isEmpty());
 
         correr("una-contrasena-valida");
