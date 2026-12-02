@@ -9,6 +9,7 @@ import { NotaItem } from "@/components/NotaItem";
 import { ErrorApi } from "@/lib/api";
 import { formatearPesos } from "@/lib/formato";
 import type { NegocioResumen } from "@/lib/mesa";
+import { seccionActiva } from "@/lib/seccion-activa";
 import {
   agregarAlCarrito,
   cambiarItem,
@@ -305,17 +306,46 @@ function Categorias({
   const fila = useRef<HTMLUListElement>(null);
   const id = useId();
 
-  // El chip seleccionado sigue a la sección que se está leyendo.
+  // Al tocar un chip, ese queda activo mientras dura el scroll animado (si no, una sección corta del
+  // final cedería el chip a la última). Se suelta cuando el scroll se detiene.
+  const porChip = useRef<number | null>(null);
+  const soltar = useRef<number | undefined>(undefined);
+
+  // El chip seleccionado sigue a la sección que se está leyendo (lib/seccion-activa.ts): la última
+  // que cruzó la línea bajo los chips y, al llegar al final de la página, la última del menú.
   useEffect(() => {
-    const observador = new IntersectionObserver(
-      (entradas) => {
-        const visible = entradas.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-        if (visible) setActiva(Number(visible.target.getAttribute("data-categoria")));
-      },
-      { rootMargin: "-140px 0px -55% 0px" },
-    );
-    document.querySelectorAll(`[data-menu="${id}"]`).forEach((s) => observador.observe(s));
-    return () => observador.disconnect();
+    let cuadro = 0;
+    const calcular = () => {
+      cuadro = 0;
+      const secciones = [...document.querySelectorAll<HTMLElement>(`[data-menu="${id}"]`)];
+      const chips = fila.current?.parentElement?.getBoundingClientRect();
+      if (secciones.length === 0 || !chips) return;
+      const raiz = document.documentElement;
+      const indice = seccionActiva({
+        tops: secciones.map((s) => s.getBoundingClientRect().top),
+        alto: window.innerHeight,
+        restante: raiz.scrollHeight - window.innerHeight - window.scrollY,
+        linea: chips.bottom + 32,
+      });
+      setActiva(Number(secciones[indice].getAttribute("data-categoria")));
+    };
+    const alMover = () => {
+      if (porChip.current !== null) {
+        window.clearTimeout(soltar.current);
+        soltar.current = window.setTimeout(() => (porChip.current = null), 150);
+        return;
+      }
+      if (!cuadro) cuadro = window.requestAnimationFrame(calcular);
+    };
+    calcular();
+    window.addEventListener("scroll", alMover, { passive: true });
+    window.addEventListener("resize", alMover);
+    return () => {
+      window.removeEventListener("scroll", alMover);
+      window.removeEventListener("resize", alMover);
+      window.cancelAnimationFrame(cuadro);
+      window.clearTimeout(soltar.current);
+    };
   }, [menu, id]);
 
   // El chip activo siempre a la vista dentro de la fila, con el mismo margen lateral que los
@@ -349,6 +379,10 @@ function Categorias({
                 aria-current={c.id === activa ? "true" : undefined}
                 onClick={() => {
                   setActiva(c.id);
+                  porChip.current = c.id;
+                  // Si no hay a dónde desplazarse (ya está ahí), no llega ningún scroll que lo suelte.
+                  window.clearTimeout(soltar.current);
+                  soltar.current = window.setTimeout(() => (porChip.current = null), 600);
                   document.getElementById(`${id}-${c.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
                 }}
                 className={`h-11 whitespace-nowrap rounded-md px-4 text-label ${
