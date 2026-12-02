@@ -108,6 +108,7 @@ La identidad visual vive en [`docs/diseno/`](docs/diseno/): [`sistema-de-diseno.
 - La web no escribe colores, fuentes ni radios a mano. `npm run tokens` genera `web/app/tokens.css` y `web/lib/tokens.ts` desde `tokens.json`; corre solo antes de `npm run dev` y `npm run build`, y el CI falla si los archivos generados no coinciden.
 - Hay dos temas con los mismos nombres de token: **Noche** (por defecto) y **Día**. Se eligen con `data-theme="noche"` o `data-theme="dia"`.
 - En Tailwind los tokens se usan con su nombre: `bg-ground`, `text-ink-muted`, `bg-accent text-on-accent`, `rounded-lg`, `text-display`, `text-small`. La paleta, las fuentes, los radios y las sombras por defecto de Tailwind están desactivados, así que una clase como `bg-red-500` no genera nada.
+- `npm run lint` rechaza en los `.tsx` los colores fijos (hex, `rgb()`, `oklch()`...), las clases con valores arbitrarios de color, fuente o radio (`bg-[#fff]`, `text-[13px]`, `rounded-[10px]`...) y los `style` con esas propiedades si no usan `var(--token)`.
 - El espaciado usa la escala de Tailwind, que coincide con los tokens: `space-5` (20 px) es `p-5`.
 - La página [`/diseno`](web/app/diseno/page.tsx) muestra el menú en los dos temas, cada color con su contraste, la escala tipográfica, los espacios y los radios.
 
