@@ -85,6 +85,8 @@ class SesionMesaTest extends IntegracionTest {
         @DisplayName("el nombre se limpia de espacios y se valida")
         void nombre() throws Exception {
             unirse(MESA_1, "  Ana    María  ").andExpect(jsonPath("$.yo.nombre").value("Ana María"));
+            // El límite de 40 se mide ya limpio: con espacios alrededor sigue siendo válido.
+            unirse(MESA_1, "Beto" + " ".repeat(40)).andExpect(status().isOk()).andExpect(jsonPath("$.yo.nombre").value("Beto"));
             for (String invalido : List.of("", "   ", "　　", "x".repeat(41))) {
                 unirse(MESA_1, invalido)
                         .andExpect(status().isBadRequest())
@@ -104,19 +106,37 @@ class SesionMesaTest extends IntegracionTest {
         @Test
         @DisplayName("una mesa admite hasta 20 personas; los retirados no cuentan")
         void maximoDeComensales() throws Exception {
-            long sesion = idSesion(unirse(MESA_1, "Persona 1").andReturn());
-            for (int i = 2; i <= MesaService.MAXIMO_COMENSALES; i++) {
-                unirse(MESA_1, "Persona " + i).andExpect(status().isOk());
+            Cookie mesero = sesionDemo(UsuariosDemo.CORREO_MESERO);
+            MvcResult primero = unirse(MESA_1, "Persona 1").andReturn();
+            long sesion = idSesion(primero);
+            Long[] primeros = new Long[MesaService.MAXIMO_POR_CONFIRMAR];
+            primeros[0] = idYo(primero);
+            for (int i = 2; i <= MesaService.MAXIMO_POR_CONFIRMAR; i++) {
+                primeros[i - 1] = idYo(unirse(MESA_1, "Persona " + i).andExpect(status().isOk()).andReturn());
+            }
+            pedirConfirmacion(mesero, sesion, primeros).andExpect(status().isOk());
+            Long ultimo = null;
+            for (int i = MesaService.MAXIMO_POR_CONFIRMAR + 1; i <= MesaService.MAXIMO_COMENSALES; i++) {
+                ultimo = idYo(unirse(MESA_1, "Persona " + i).andExpect(status().isOk()).andReturn());
             }
             unirse(MESA_1, "Una más")
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.codigo").value("MESA_LLENA"));
 
-            long primero = jdbc.queryForObject(
-                    "select id from comensal where id_sesion = ? and orden = 1", Long.class, sesion);
-            Cookie mesero = sesionDemo(UsuariosDemo.CORREO_MESERO);
-            pedirRetiro(mesero, sesion, primero).andExpect(status().isOk());
+            // Se quita a alguien por confirmar: así queda lugar en los 20 y también entre los 10 pendientes.
+            pedirRetiro(mesero, sesion, ultimo).andExpect(status().isOk());
             unirse(MESA_1, "Una más").andExpect(status().isOk()).andExpect(jsonPath("$.yo.orden").value(21));
+        }
+
+        @Test
+        @DisplayName("como mucho 10 personas pueden esperar confirmación a la vez: una foto del QR no llena la mesa")
+        void maximoPorConfirmar() throws Exception {
+            for (int i = 1; i <= MesaService.MAXIMO_POR_CONFIRMAR; i++) {
+                unirse(MESA_1, "Desconocido " + i).andExpect(status().isOk());
+            }
+            unirse(MESA_1, "Uno más")
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.codigo").value("MESA_POR_CONFIRMAR"));
         }
 
         @Test
@@ -194,10 +214,13 @@ class SesionMesaTest extends IntegracionTest {
             reloj.avanzar(Duration.ofMinutes(29));
             assertThat(idSesion(unirse(MESA_1, "Beto").andReturn())).as("a los 29 minutos sigue").isEqualTo(vieja);
 
-            reloj.avanzar(Duration.ofMinutes(30));
+            // El ingreso de Beto (sin confirmar) no extiende la sesión: a los 30 minutos de abierta, termina.
+            reloj.avanzar(Duration.ofMinutes(1));
             mockMvc.perform(get("/api/comensal/yo").with(con(cookieDe(ana))))
                     .andExpect(status().isUnauthorized())
-                    .andExpect(jsonPath("$.codigo").value("MESA_CERRADA"));
+                    .andExpect(jsonPath("$.codigo").value("MESA_INACTIVA"))
+                    .andExpect(jsonPath("$.detail").value(
+                            "Esta mesa estuvo mucho tiempo sin actividad. Vuelve a escanear el código para entrar."));
             long nueva = idSesion(unirse(MESA_1, "Caro").andExpect(jsonPath("$.yo.orden").value(1)).andReturn());
 
             assertThat(nueva).isNotEqualTo(vieja);
@@ -220,7 +243,7 @@ class SesionMesaTest extends IntegracionTest {
             reloj.avanzar(Duration.ofMinutes(1));
             mockMvc.perform(get("/api/comensal/yo").with(con(cookieDe(ana))))
                     .andExpect(status().isUnauthorized())
-                    .andExpect(jsonPath("$.codigo").value("MESA_CERRADA"));
+                    .andExpect(jsonPath("$.codigo").value("MESA_INACTIVA"));
             long nueva = idSesion(unirse(MESA_1, "Siguiente grupo").andReturn());
 
             assertThat(nueva).isNotEqualTo(vieja);
@@ -229,15 +252,44 @@ class SesionMesaTest extends IntegracionTest {
         }
 
         @Test
-        @DisplayName("una persona que entra cuenta como actividad")
+        @DisplayName("en una mesa con alguien confirmado, quien entra cuenta como actividad")
         void ingresoEsActividad() throws Exception {
-            long sesion = idSesion(unirse(MESA_1, "Ana").andReturn());
-            reloj.avanzar(Duration.ofMinutes(20));
+            MvcResult ana = unirse(MESA_1, "Ana").andReturn();
+            long sesion = idSesion(ana);
+            pedirConfirmacion(sesionDemo(UsuariosDemo.CORREO_MESERO), sesion, idYo(ana));
+            reloj.avanzar(Duration.ofMinutes(170));
             unirse(MESA_1, "Beto");
             reloj.avanzar(Duration.ofMinutes(20));
             assertThat(idSesion(unirse(MESA_1, "Caro").andReturn()))
-                    .as("40 minutos desde que se abrió, pero solo 20 desde el último ingreso")
+                    .as("3 h 10 min desde que se confirmó, pero solo 20 min desde el último ingreso")
                     .isEqualTo(sesion);
+        }
+
+        @Test
+        @DisplayName("ingresos sin confirmar repetidos no mantienen viva una sesión que nadie confirmó")
+        void ingresosSinConfirmarNoExtienden() throws Exception {
+            long sesion = idSesion(unirse(MESA_1, "Desconocido 1").andReturn());
+            for (int i = 2; i <= 4; i++) {
+                reloj.avanzar(Duration.ofMinutes(9));
+                unirse(MESA_1, "Desconocido " + i);
+            }
+            reloj.avanzar(Duration.ofMinutes(4)); // 31 minutos desde que se abrió
+            assertThat(idSesion(unirse(MESA_1, "Grupo real").andReturn())).isNotEqualTo(sesion);
+        }
+
+        @Test
+        @DisplayName("el mesero no ve las sesiones abandonadas, y no puede confirmar en ellas")
+        void meseroNoVeAbandonadas() throws Exception {
+            MvcResult ana = unirse(MESA_2, "Ana").andReturn();
+            long sesion = idSesion(ana);
+            Cookie mesero = sesionDemo(UsuariosDemo.CORREO_MESERO);
+
+            reloj.avanzar(Duration.ofMinutes(31));
+            mockMvc.perform(get("/api/personal/mesas").with(con(mesero)))
+                    .andExpect(jsonPath("$[?(@.idSesion == %d)]".formatted(sesion)).isEmpty());
+            pedirConfirmacion(mesero, sesion, idYo(ana))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.codigo").value("MESA_CERRADA"));
         }
     }
 

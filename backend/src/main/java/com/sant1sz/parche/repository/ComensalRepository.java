@@ -21,5 +21,8 @@ public interface ComensalRepository extends JpaRepository<Comensal, Long> {
 
     long countByIdSesionAndRetiradoEnIsNull(Long idSesion);
 
+    /** Personas en la mesa que todavía esperan que el mesero las confirme. */
+    long countByIdSesionAndConfirmadoEnIsNullAndRetiradoEnIsNull(Long idSesion);
+
     boolean existsByIdSesionAndConfirmadoEnIsNotNullAndRetiradoEnIsNull(Long idSesion);
 }

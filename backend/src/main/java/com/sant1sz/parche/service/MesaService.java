@@ -31,6 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class MesaService {
 
     public static final int MAXIMO_COMENSALES = 20;
+    /** Personas sin confirmar a la vez: con una foto del QR no se puede llenar la mesa. */
+    public static final int MAXIMO_POR_CONFIRMAR = 10;
     private static final String MESA_NO_ENCONTRADA = "No encontramos esta mesa. Pide ayuda al personal del lugar.";
 
     private final MesaRepository mesas;
@@ -83,14 +85,23 @@ public class MesaService {
             sesion = sesiones.saveAndFlush(new SesionMesa(mesa.getNegocio().getId(), mesa.getId(), ahora));
         }
 
+        String nombreLimpio = limpiarNombre(nombre);
         if (comensales.countByIdSesionAndRetiradoEnIsNull(sesion.getId()) >= MAXIMO_COMENSALES) {
             throw ConflictoException.mesaLlena(MAXIMO_COMENSALES);
+        }
+        if (comensales.countByIdSesionAndConfirmadoEnIsNullAndRetiradoEnIsNull(sesion.getId()) >= MAXIMO_POR_CONFIRMAR) {
+            throw ConflictoException.muchosPorConfirmar(MAXIMO_POR_CONFIRMAR);
         }
         short orden = (short) (comensales.ultimoOrden(sesion.getId()).intValue() + 1);
         String token = TokensComensal.generar();
         Comensal comensal = comensales.save(new Comensal(
-                sesion.getIdNegocio(), sesion.getId(), limpiarNombre(nombre), orden, TokensComensal.hash(token), ahora));
-        sesion.registrarActividad(ahora);
+                sesion.getIdNegocio(), sesion.getId(), nombreLimpio, orden, TokensComensal.hash(token), ahora));
+        // Un ingreso extiende la sesión solo si el mesero ya confirmó a alguien en ella. Así, ingresos
+        // repetidos desde una foto del QR no mantienen viva una sesión que nadie confirmó: esa sesión
+        // se abandona 30 minutos después de abrirse (o de su última actividad real).
+        if (comensales.existsByIdSesionAndConfirmadoEnIsNotNullAndRetiradoEnIsNull(sesion.getId())) {
+            sesion.registrarActividad(ahora);
+        }
 
         ComensalActual actual = new ComensalActual(
                 comensal.getId(), sesion.getId(), mesa.getId(), mesa.getNumero(), NegocioResumenResponse.de(mesa.getNegocio()));
@@ -110,8 +121,11 @@ public class MesaService {
                 .filter(c -> !c.retirado())
                 .orElseThrow(ComensalSinSesionException::yaNoEstas);
         SesionMesa sesion = sesiones.findById(comensal.getIdSesion()).orElseThrow(ComensalSinSesionException::yaNoEstas);
-        if (!sesion.activa() || abandonada(sesion, reloj.instant())) {
+        if (!sesion.activa()) {
             throw ComensalSinSesionException.mesaCerrada();
+        }
+        if (abandonada(sesion, reloj.instant())) {
+            throw ComensalSinSesionException.mesaInactiva();
         }
         Mesa mesa = mesas.findById(sesion.getIdMesa()).orElseThrow(ComensalSinSesionException::yaNoEstas);
         if (!mesa.isActiva() || !mesa.getNegocio().isActivo()) {
@@ -163,8 +177,11 @@ public class MesaService {
         if (limpio.isEmpty()) {
             throw new DatoInvalidoException("nombre", "Escribe tu nombre.");
         }
-        return limpio.length() > Comensal.LONGITUD_MAXIMA_NOMBRE
-                ? limpio.substring(0, Comensal.LONGITUD_MAXIMA_NOMBRE)
-                : limpio;
+        // El límite se mide ya limpio: "Ana" con espacios alrededor es un nombre válido.
+        if (limpio.length() > Comensal.LONGITUD_MAXIMA_NOMBRE) {
+            throw new DatoInvalidoException(
+                    "nombre", "Tu nombre puede tener hasta " + Comensal.LONGITUD_MAXIMA_NOMBRE + " caracteres.");
+        }
+        return limpio;
     }
 }

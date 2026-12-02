@@ -9,6 +9,8 @@ public class ComensalSinSesionException extends RuntimeException {
     public static final String SIN_MESA = "Escanea el código de tu mesa para entrar.";
     public static final String YA_NO_ESTAS = "Ya no estás en esta mesa. Si sigues aquí, vuelve a escanear el código.";
     public static final String MESA_CERRADA = "Esta mesa ya se cerró. ¡Gracias por venir!";
+    public static final String MESA_INACTIVA =
+            "Esta mesa estuvo mucho tiempo sin actividad. Vuelve a escanear el código para entrar.";
 
     private final String codigo;
 
@@ -28,6 +30,11 @@ public class ComensalSinSesionException extends RuntimeException {
 
     public static ComensalSinSesionException mesaCerrada() {
         return new ComensalSinSesionException("MESA_CERRADA", MESA_CERRADA);
+    }
+
+    /** La sesión quedó abandonada: se puede volver a entrar (se abrirá una nueva). */
+    public static ComensalSinSesionException mesaInactiva() {
+        return new ComensalSinSesionException("MESA_INACTIVA", MESA_INACTIVA);
     }
 
     public String getCodigo() {
