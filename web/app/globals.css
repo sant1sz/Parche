@@ -20,6 +20,12 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  /* Edge agrega su propio botón para ver la contraseña; los formularios ya traen el suyo. */
+  input::-ms-reveal,
+  input::-ms-clear {
+    display: none;
+  }
+
   /* Foco visible con el color de texto principal, que contrasta en ambos temas. */
   :focus-visible {
     outline: 2px solid var(--ink);
