@@ -1,6 +1,7 @@
 package com.sant1sz.parche.controller;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -19,6 +20,9 @@ class PermisosTest extends IntegracionTest {
     void rutasPublicas() throws Exception {
         mockMvc.perform(get("/api/negocios/{id}/menu", idCafeLaCeiba())).andExpect(status().isOk());
         mockMvc.perform(get("/api/mesas/{token}", "hGo0Aj_ObuejR_d4UPJumA")).andExpect(status().isOk());
+        // HEAD (cachés, vistas previas de enlaces) también es público.
+        mockMvc.perform(head("/api/negocios/{id}/menu", idCafeLaCeiba())).andExpect(status().isOk());
+        mockMvc.perform(head("/api/mesas/{token}", "hGo0Aj_ObuejR_d4UPJumA")).andExpect(status().isOk());
     }
 
     @Test

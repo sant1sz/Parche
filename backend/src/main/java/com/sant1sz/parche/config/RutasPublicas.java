@@ -19,7 +19,9 @@ public final class RutasPublicas {
             RUTAS.matcher(HttpMethod.POST, "/api/auth/ingresar"),
             RUTAS.matcher(HttpMethod.POST, "/api/auth/salir"),
             RUTAS.matcher(HttpMethod.GET, "/api/negocios/*/menu"),
+            RUTAS.matcher(HttpMethod.HEAD, "/api/negocios/*/menu"),
             RUTAS.matcher(HttpMethod.GET, "/api/mesas/*"),
+            RUTAS.matcher(HttpMethod.HEAD, "/api/mesas/*"),
             RUTAS.matcher("/error")));
 
     private RutasPublicas() {
