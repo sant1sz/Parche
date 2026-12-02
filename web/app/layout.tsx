@@ -33,7 +33,11 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="es-CO" data-theme={temaPorDefecto} className={`${bricolage.variable} ${inter.variable} h-full`}>
-      <body className="flex min-h-full flex-col">{children}</body>
+      {/* suppressHydrationWarning solo ignora atributos del propio <body>: algunas extensiones del
+          navegador (por ejemplo, ColorZilla con cz-shortcut-listen) los agregan antes de que React hidrate. */}
+      <body className="flex min-h-full flex-col" suppressHydrationWarning>
+        {children}
+      </body>
     </html>
   );
 }
