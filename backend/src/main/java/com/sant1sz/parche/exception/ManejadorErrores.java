@@ -12,6 +12,8 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.util.StringUtils;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -52,6 +54,37 @@ public class ManejadorErrores extends ResponseEntityExceptionHandler {
     private static final String MARCA_TIEMPO = "marcaTiempo";
     private static final String ERRORES = "errores";
 
+    @ExceptionHandler(CredencialesInvalidasException.class)
+    ResponseEntity<Object> credencialesInvalidas(CredencialesInvalidasException ex, WebRequest request) {
+        ProblemDetail cuerpo = problema(HttpStatus.UNAUTHORIZED, "CREDENCIALES_INVALIDAS", ex.getMessage());
+        return handleExceptionInternal(ex, cuerpo, new HttpHeaders(), HttpStatus.UNAUTHORIZED, request);
+    }
+
+    @ExceptionHandler(DemasiadosIntentosException.class)
+    ResponseEntity<Object> demasiadosIntentos(DemasiadosIntentosException ex, WebRequest request) {
+        ProblemDetail cuerpo = problema(HttpStatus.TOO_MANY_REQUESTS, "DEMASIADOS_INTENTOS", ex.getMessage());
+        HttpHeaders cabeceras = new HttpHeaders();
+        // Segundos enteros, redondeando hacia arriba, y al menos 1.
+        long segundos = Math.max(1, (ex.getReintentarEn().toMillis() + 999) / 1000);
+        cabeceras.set(HttpHeaders.RETRY_AFTER, String.valueOf(segundos));
+        return handleExceptionInternal(ex, cuerpo, cabeceras, HttpStatus.TOO_MANY_REQUESTS, request);
+    }
+
+    /** Un {@code @PreAuthorize} que no se cumple dentro de un controlador. */
+    @ExceptionHandler(AccessDeniedException.class)
+    ResponseEntity<Object> accesoDenegado(AccessDeniedException ex, WebRequest request) {
+        ProblemDetail cuerpo = problema(HttpStatus.FORBIDDEN, "ACCESO_DENEGADO",
+                TextoError.para(HttpStatus.FORBIDDEN).detalle());
+        return handleExceptionInternal(ex, cuerpo, new HttpHeaders(), HttpStatus.FORBIDDEN, request);
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    ResponseEntity<Object> noAutenticado(AuthenticationException ex, WebRequest request) {
+        ProblemDetail cuerpo = problema(HttpStatus.UNAUTHORIZED, "NO_AUTENTICADO",
+                TextoError.para(HttpStatus.UNAUTHORIZED).detalle());
+        return handleExceptionInternal(ex, cuerpo, new HttpHeaders(), HttpStatus.UNAUTHORIZED, request);
+    }
+
     @ExceptionHandler(RecursoNoEncontradoException.class)
     ResponseEntity<Object> recursoNoEncontrado(RecursoNoEncontradoException ex, WebRequest request) {
         ProblemDetail cuerpo = problema(HttpStatus.NOT_FOUND, "RECURSO_NO_ENCONTRADO", ex.getMessage());
@@ -62,10 +95,9 @@ public class ManejadorErrores extends ResponseEntityExceptionHandler {
      * Último recurso. Si la excepción declara su estado con {@link ResponseStatus}, se respeta
      * (no es un error del servidor); si no, responde 500 y registra el error.
      *
-     * <p>Pendiente para la fase 1: cuando entre Spring Security, sus excepciones
-     * ({@code AccessDeniedException}, {@code AuthenticationException}) no deben caer aquí.
-     * Hay que manejarlas en el {@code AccessDeniedHandler} y el {@code AuthenticationEntryPoint}
-     * de la cadena de seguridad, o en manejadores propios que respondan 403 y 401 con este mismo cuerpo.
+     * <p>Las excepciones de Spring Security no llegan aquí: la cadena de seguridad responde 401 y 403
+     * (config/RespuestasSeguridad) y las que salen de un {@code @PreAuthorize} tienen sus propios
+     * manejadores abajo.
      */
     @ExceptionHandler(Exception.class)
     ResponseEntity<Object> inesperado(Exception ex, WebRequest request) {
@@ -190,6 +222,8 @@ public class ManejadorErrores extends ResponseEntityExceptionHandler {
                         "Debes iniciar sesión para continuar.", "NO_AUTENTICADO");
                 case 403 -> new TextoError("Acceso denegado",
                         "No tienes permiso para hacer esta operación.", "ACCESO_DENEGADO");
+                case 429 -> new TextoError("Demasiados intentos",
+                        "Demasiados intentos. Espera unos minutos y vuelve a intentarlo.", "DEMASIADOS_INTENTOS");
                 case 409 -> new TextoError("Conflicto",
                         "La operación entra en conflicto con el estado actual de los datos.", "CONFLICTO");
                 case 404 -> new TextoError("Recurso no encontrado",

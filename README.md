@@ -21,14 +21,14 @@ El proyecto se construye por fases. Fase actual: **1. Pedido a la mesa (MVP)**. 
 
 | Parte | Tecnología |
 | --- | --- |
-| Backend | Java 21, Spring Boot 4.2 (Web MVC, Data JPA, Validation), Maven |
+| Backend | Java 21, Spring Boot 4.2 (Web MVC, Data JPA, Validation, Security con JWT), Maven |
 | Base de datos | PostgreSQL 18; el esquema se maneja solo con migraciones de Flyway (`ddl-auto=validate`) |
 | Web | Next.js 16 con TypeScript, App Router, Tailwind CSS 4 e íconos de Lucide |
 | Pruebas | JUnit 5 y Testcontainers con PostgreSQL real |
 | CI | GitHub Actions |
 | Local | PostgreSQL con Docker Compose |
 
-Llegan en fases siguientes: Spring Security con JWT y WebSocket/STOMP (fase 1), y Spring AI con Gemini (fase 4).
+Llegan en fases siguientes: WebSocket/STOMP (fase 1) y Spring AI con Gemini (fase 4).
 
 ## Estructura
 
@@ -68,6 +68,17 @@ Docker Compose y el backend leen el mismo `.env`: el backend arma la conexión c
 
 Para conectarte a otra base en lugar de la de Docker Compose, define `DB_URL`, `DB_USERNAME` y `DB_PASSWORD`; si existen, tienen prioridad.
 
+Además necesitas, para la sesión del personal:
+
+- `JWT_SECRETO`: una clave aleatoria de 32 bytes en Base64. Sin ella el backend no arranca. En PowerShell:
+
+  ```powershell
+  $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
+  ```
+
+- `COOKIE_SEGURA=false` en local, porque sin HTTPS el navegador no guarda una cookie `Secure`.
+- `DEMO_CONTRASENA_PERSONAL`: la contraseña del personal de la demo, de al menos 10 caracteres. Sin ella no se crean esos usuarios.
+
 ### 2. Base de datos
 
 ```powershell
@@ -99,7 +110,9 @@ npm install
 npm run dev
 ```
 
-La web queda en `http://localhost:3000`. El sistema de diseño se ve en `http://localhost:3000/diseno`.
+La web queda en `http://localhost:3000`. El sistema de diseño se ve en `http://localhost:3000/diseno` y el ingreso del personal en `http://localhost:3000/personal/ingresar`.
+
+La web reenvía `/api/*` al backend (`http://localhost:8080` por defecto). Si el backend está en otra dirección, crea `web/.env.local` con `API_URL=...`: Next lee las variables de su propia carpeta.
 
 ## Diseño
 
@@ -157,6 +170,20 @@ curl.exe http://localhost:8080/api/mesas/hGo0Aj_ObuejR_d4UPJumA
 
 Los tokens de las 12 mesas de la demo están en [`R__demo_cafe_la_ceiba.sql`](backend/src/main/resources/db/demo/R__demo_cafe_la_ceiba.sql).
 
+### `POST /api/auth/ingresar`, `GET /api/auth/yo` y `POST /api/auth/salir`
+
+Sesión del personal. `ingresar` recibe `{ "correo", "contrasena" }`. Responde con el usuario y su negocio, más la cookie de sesión; el token nunca va en el cuerpo. `yo` devuelve el usuario de la sesión actual, o `401`. `salir` borra la cookie.
+
+```json
+{
+  "id": 2,
+  "nombre": "Andrés Gómez",
+  "correo": "mesero@cafelaceiba.example",
+  "rol": "MESERO",
+  "negocio": { "id": 1, "nombre": "Café La Ceiba", "barrio": "Laureles", "ciudad": "Medellín", "demo": true, "tema": "noche" }
+}
+```
+
 ### Errores
 
 Todos los errores usan el mismo cuerpo ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457), `application/problem+json`), con textos en español:
@@ -174,6 +201,33 @@ Todos los errores usan el mismo cuerpo ([RFC 9457](https://www.rfc-editor.org/rf
 ```
 
 `codigo` es estable y sirve para que el cliente decida qué hacer: `RECURSO_NO_ENCONTRADO`, `VALIDACION`, `METODO_NO_PERMITIDO`, `ERROR_INTERNO`, etc. `errores` solo aparece en los errores de validación.
+
+## Personal y sesión
+
+El personal (dueño, mesero y cocina) ingresa con correo y contraseña en `/personal/ingresar`.
+
+- **Sesión.** Un JWT firmado con HS256 viaja en la cookie `parche_sesion`, que es `HttpOnly` (el JavaScript de la página no la puede leer), `SameSite=Lax` y `Secure` fuera de desarrollo local. El backend también acepta `Authorization: Bearer`.
+- **Mismo origen.** El navegador habla solo con la web: `/api/*` se reenvía al backend, así que no hace falta CORS.
+- **Revocación inmediata.** En cada petición se vuelve a leer el usuario. Si lo desactivan, su sesión deja de valer en el acto, y si le cambian el rol, se usa el nuevo.
+- **Renovación deslizante.** El token dura `JWT_DURACION` (12 horas por defecto). Cuando pasa la mitad de su vida, la respuesta trae una cookie nueva. Si no se usa durante toda la duración, vence.
+- **CSRF.** Con `SameSite=Lax` el navegador no envía la cookie en peticiones que cambian datos iniciadas desde otro sitio. Por eso ningún `GET` de la API cambia datos, y una prueba obliga a revisar cada `GET` nuevo.
+- **Contraseñas.** Se guardan con BCrypt (`{bcrypt}$2a$...`).
+  - Correo inexistente, contraseña incorrecta y usuario inactivo responden igual y tardan lo mismo.
+  - En 15 minutos, 5 intentos fallidos con un correo desde una misma IP, 30 con un correo sumando todas las IP o 20 desde una misma IP responden `429` con `Retry-After`. Así, quien adivina desde un lugar no bloquea a la persona real, que ingresa desde otro.
+  - El límite por IP solo cuenta IP públicas: ver [`docs/pendientes.md`](docs/pendientes.md) (fase 5).
+- **Permisos.** Lo público es el menú, la mesa por token, ingresar y salir; lo demás exige sesión. Los permisos por rol se ponen con `@PreAuthorize` en cada endpoint.
+
+### Personal de la demo
+
+Con el perfil `demo` y `DEMO_CONTRASENA_PERSONAL` definida, al arrancar se crean tres personas ficticias de Café La Ceiba, todas con esa contraseña:
+
+| Correo | Rol |
+| --- | --- |
+| `dueno@cafelaceiba.example` | Dueño (Laura Restrepo) |
+| `mesero@cafelaceiba.example` | Mesero (Andrés Gómez) |
+| `cocina@cafelaceiba.example` | Cocina (Camila Arango) |
+
+Ninguna contraseña ni hash está en el repositorio. Si cambias la variable, el siguiente arranque actualiza el hash.
 
 ## Base de datos y datos de ejemplo
 
@@ -215,7 +269,7 @@ cd backend
 .\mvnw.cmd verify
 ```
 
-Son pruebas de integración contra un PostgreSQL 18 real en Testcontainers, así que Docker tiene que estar corriendo. Cubren los dos endpoints (éxito, 404, validaciones, negocios y mesas inactivos, aislamiento entre negocios), el cuerpo de error uniforme, el resultado de las migraciones, las restricciones del modelo de pedidos (una sesión por mesa, nada mezclado entre negocios ni mesas, límites del QR) y los pagos que cubren a uno o varios comensales.
+Son pruebas de integración contra un PostgreSQL 18 real en Testcontainers, así que Docker tiene que estar corriendo. Cubren los endpoints del menú y de la mesa (éxito, 404, validaciones, negocios y mesas inactivos, aislamiento entre negocios), el cuerpo de error uniforme, el resultado de las migraciones, las restricciones del modelo de pedidos (una sesión por mesa, nada mezclado entre negocios ni mesas, límites del QR), los pagos que cubren a uno o varios comensales, y la sesión del personal (ingreso, renovación, vencimiento, límite de intentos y permisos por rol).
 
 Para la web:
 

@@ -20,6 +20,33 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  /*
+   * Autocompletado del navegador: el campo conserva sus colores (surface e ink) en vez del azul o
+   * amarillo que pinta el navegador. El fondo del autocompletado no se puede cambiar directamente:
+   * se tapa con una sombra interior del tamaño del campo (no es una sombra visible). Van en reglas
+   * separadas porque un navegador que no entiende un selector descarta toda la regla.
+   */
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus {
+    -webkit-text-fill-color: var(--ink);
+    caret-color: var(--ink);
+    box-shadow: 0 0 0 1000px var(--surface) inset;
+    transition: background-color 9999s ease-out 0s;
+  }
+
+  input:autofill {
+    -webkit-text-fill-color: var(--ink);
+    caret-color: var(--ink);
+    box-shadow: 0 0 0 1000px var(--surface) inset;
+  }
+
+  /* Edge agrega su propio botón para ver la contraseña; los formularios ya traen el suyo. */
+  input::-ms-reveal,
+  input::-ms-clear {
+    display: none;
+  }
+
   /* Foco visible con el color de texto principal, que contrasta en ambos temas. */
   :focus-visible {
     outline: 2px solid var(--ink);

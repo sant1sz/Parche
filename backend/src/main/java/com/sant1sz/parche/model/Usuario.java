@@ -12,7 +12,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
-/** Persona del personal (dueño, mesero o cocina). El inicio de sesión llega en la fase 1. */
+/** Persona del personal (dueño, mesero o cocina). Ingresa con su correo y contraseña. */
 @Entity
 @Table(name = "usuario")
 public class Usuario {
@@ -42,6 +42,31 @@ public class Usuario {
     private boolean activo = true;
 
     protected Usuario() {
+    }
+
+    /** {@code hashContrasena} ya viene calculado por el PasswordEncoder: nunca la contraseña en claro. */
+    public Usuario(Negocio negocio, String nombre, String correo, String hashContrasena, Rol rol) {
+        this.negocio = negocio;
+        this.nombre = nombre;
+        this.correo = correo;
+        this.hashContrasena = hashContrasena;
+        this.rol = rol;
+    }
+
+    public void cambiarHashContrasena(String hashContrasena) {
+        this.hashContrasena = hashContrasena;
+    }
+
+    public void cambiarNombre(String nombre) {
+        this.nombre = nombre;
+    }
+
+    public void cambiarRol(Rol rol) {
+        this.rol = rol;
+    }
+
+    public void desactivar() {
+        this.activo = false;
     }
 
     public Long getId() {

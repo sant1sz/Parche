@@ -103,6 +103,14 @@ export const colores = [
       "dia": "#C9B6F2"
     },
     "usage": "Relleno del avatar y de las cantidades del tercer comensal. Solo como relleno con texto on-accent; como texto solo en Noche."
+  },
+  {
+    "name": "danger",
+    "value": {
+      "noche": "#FF8A8A",
+      "dia": "#B42318"
+    },
+    "usage": "Texto e íconos de error sobre ground (mensajes de formulario, pedido rechazado). Siempre con un ícono y un texto que explique el error: nunca el color solo. Pasa 4.5:1 en ambos temas."
   }
 ] as const;
 

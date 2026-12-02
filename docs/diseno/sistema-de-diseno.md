@@ -24,6 +24,7 @@ Este es un primer sistema, pequeño a propósito: colores en dos temas, tipograf
 - `ink` es el texto principal; `ink-muted` el secundario (precios en lista, descripciones). Los dos pasan 4.5:1 en ambos temas.
 - `accent` es **la única acción principal** de cada pantalla (por ejemplo, "Enviar mi parte"). Siempre lleva `on-accent` encima. No lo uses en dos botones de la misma pantalla.
 - `accent-text` es el naranja cuando va como texto sobre el fondo (el logotipo, la palabra "tú"). En Día es más oscuro para que se lea.
+- `danger` es solo para errores (un formulario mal llenado, un pedido rechazado): texto o ícono sobre el fondo, siempre con un ícono y un mensaje que diga qué pasó y qué hacer. Nunca como relleno de botones ni para avisos que no son errores.
 - **Colores de comensal:** cada persona de la mesa tiene un color. "Tú" siempre es `accent`; el segundo, `comensal-2`; el tercero, `comensal-3`. Se usan como relleno de avatares y de las cantidades, con texto `on-accent`. Como texto de color solo en Noche. Para más de tres personas, repite la secuencia y apóyate en las iniciales: el color nunca es la única pista.
 
 ## Tipografía
