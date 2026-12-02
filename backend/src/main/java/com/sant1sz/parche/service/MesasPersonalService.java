@@ -88,7 +88,7 @@ public class MesasPersonalService {
                 .findByIdSesionInAndEstado(activas.stream().map(SesionMesa::getId).toList(), EstadoPedido.RECIBIDO)
                 .stream()
                 .collect(Collectors.groupingBy(Pedido::getIdSesion));
-        Map<Long, Long> totales = totalPedidoPorComensal(activas.stream().map(SesionMesa::getId).toList());
+        Map<Long, Totales> totales = totales(usuario, activas.stream().map(SesionMesa::getId).toList());
         return activas.stream()
                 .map(s -> respuesta(
                         s,
@@ -128,11 +128,17 @@ public class MesasPersonalService {
 
     /** La persona no está en la mesa: su lugar deja de valer de inmediato. */
     @Transactional
-    public MesaPersonalResponse retirar(UsuarioAutenticado usuario, Long idSesion, Long idComensal) {
+    public MesaPersonalResponse retirar(UsuarioAutenticado usuario, Long idSesion, Long idComensal, long totalPedidoVisto) {
         SesionMesa sesion = sesionBloqueada(usuario, idSesion);
         Comensal comensal = comensales.findById(idComensal)
                 .filter(c -> c.getIdSesion().equals(sesion.getId()))
                 .orElseThrow(() -> new RecursoNoEncontradoException("Esa persona no está en esta mesa."));
+        // Con la mesa bloqueada nadie pide mientras tanto: si el monto no es el que vio el mesero (su
+        // pantalla se actualiza cada 15 s), no se quita sin que lo vea.
+        long totalPedido = totales(usuario, List.of(sesion.getId())).getOrDefault(comensal.getId(), Totales.CERO).pedido();
+        if (totalPedido != totalPedidoVisto) {
+            throw ConflictoException.montoDesactualizado(comensal.getNombre());
+        }
         Instant ahora = reloj.instant();
         // Sus pedidos que la cocina nunca vio (estaba sin confirmar) se cancelan. Los de alguien ya
         // confirmado no se tocan: lo que se cocinó, se cobra.
@@ -182,16 +188,23 @@ public class MesasPersonalService {
                 .toList();
         Mesa mesa = mesas.findById(sesion.getIdMesa()).orElseThrow();
         List<Pedido> recibidos = pedidos.findByIdSesionInAndEstado(List.of(sesion.getId()), EstadoPedido.RECIBIDO);
-        return respuesta(sesion, mesa, enLaMesa, recibidos, totalPedidoPorComensal(List.of(sesion.getId())), reloj.instant());
+        return respuesta(sesion, mesa, enLaMesa, recibidos, totales(usuario, List.of(sesion.getId())), reloj.instant());
     }
 
-    private Map<Long, Long> totalPedidoPorComensal(List<Long> idsSesion) {
+    /** Lo pedido y lo que está en el carrito de un comensal, en pesos. */
+    private record Totales(long pedido, long carrito) {
+        static final Totales CERO = new Totales(0, 0);
+    }
+
+    private Map<Long, Totales> totales(UsuarioAutenticado usuario, List<Long> idsSesion) {
         if (idsSesion.isEmpty()) {
             return Map.of();
         }
         items.flush();
-        return items.totalPedidoPorComensal(idsSesion).stream()
-                .collect(Collectors.toMap(f -> ((Number) f[0]).longValue(), f -> ((Number) f[1]).longValue()));
+        return items.totalesPorComensal(usuario.idNegocio(), idsSesion).stream()
+                .collect(Collectors.toMap(
+                        f -> ((Number) f[0]).longValue(),
+                        f -> new Totales(((Number) f[1]).longValue(), ((Number) f[2]).longValue())));
     }
 
     private static MesaPersonalResponse respuesta(
@@ -199,7 +212,7 @@ public class MesasPersonalService {
             Mesa mesa,
             List<Comensal> enLaMesa,
             List<Pedido> recibidos,
-            Map<Long, Long> totalPedido,
+            Map<Long, Totales> totales,
             Instant ahora) {
         // Pedidos que esperan al mesero: recibidos de alguien que está en la mesa sin confirmar.
         Set<Long> sinConfirmar = enLaMesa.stream()
@@ -217,8 +230,11 @@ public class MesasPersonalService {
                 (int) enLaMesa.stream().filter(c -> !c.confirmado()).count(),
                 pedidosPorConfirmar,
                 enLaMesa.stream()
-                        .map(c -> new MesaPersonalResponse.Comensal(
-                                c.getId(), c.getNombre(), c.getOrden(), c.confirmado(), totalPedido.getOrDefault(c.getId(), 0L)))
+                        .map(c -> {
+                            Totales t = totales.getOrDefault(c.getId(), Totales.CERO);
+                            return new MesaPersonalResponse.Comensal(
+                                    c.getId(), c.getNombre(), c.getOrden(), c.confirmado(), t.pedido(), t.carrito());
+                        })
                         .toList());
     }
 }

@@ -24,9 +24,10 @@ public record MesaPersonalResponse(
         List<Comensal> comensales) {
 
     /**
-     * @param totalPedido lo que ya pidió (pedidos enviados, sin cancelados), en pesos. El mesero lo ve
-     *                    antes de quitarla: si estaba confirmada, sigue en la cuenta de la mesa.
+     * @param totalPedido  lo que ya pidió (pedidos enviados, sin cancelados), en pesos. El mesero lo ve
+     *                     antes de quitarla: si estaba confirmada, sigue en la cuenta de la mesa.
+     * @param totalCarrito lo que tiene en el carrito sin enviar, en pesos: si la quitan, se descarta
      */
-    public record Comensal(Long id, String nombre, int orden, boolean confirmado, long totalPedido) {
+    public record Comensal(Long id, String nombre, int orden, boolean confirmado, long totalPedido, long totalCarrito) {
     }
 }

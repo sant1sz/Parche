@@ -452,8 +452,11 @@ class SesionMesaTest extends IntegracionTest {
     }
 
     private ResultActions pedirRetiro(Cookie personal, long sesion, long comensal) throws Exception {
+        // En estas pruebas nadie pidió nada: el mesero vio $0.
         return mockMvc.perform(post("/api/personal/sesiones/{id}/comensales/{comensal}/retirar", sesion, comensal)
-                .with(con(personal)));
+                .with(con(personal))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"totalPedido\": 0}"));
     }
 
     private ResultActions pedirCierre(Cookie personal, long sesion) throws Exception {

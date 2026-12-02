@@ -123,7 +123,7 @@ class EscaneoSimultaneoTest extends IntegracionTest {
                     }
                     return null;
                 },
-                () -> mesasPersonal.retirar(mesero, sesion, idIntruso)));
+                () -> mesasPersonal.retirar(mesero, sesion, idIntruso, 0)));
 
         assertThat(jdbc.queryForObject("select retirado_en is not null from comensal where id = ?", Boolean.class, idIntruso))
                 .as("la confirmación no deshace el retiro")

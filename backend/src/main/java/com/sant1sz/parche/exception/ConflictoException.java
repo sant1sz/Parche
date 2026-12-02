@@ -19,6 +19,11 @@ public class ConflictoException extends RuntimeException {
                 "Hay " + maximo + " personas esperando que el mesero las confirme. Pídele que confirme la mesa.");
     }
 
+    public static ConflictoException montoDesactualizado(String nombre) {
+        return new ConflictoException("MONTO_DESACTUALIZADO",
+                "Lo que pidió " + nombre + " cambió mientras mirabas. Revisa el monto y vuelve a confirmar.");
+    }
+
     public static ConflictoException listaDesactualizada() {
         return new ConflictoException("LISTA_DESACTUALIZADA",
                 "La mesa cambió mientras la mirabas. Revisa la lista y vuelve a confirmar.");

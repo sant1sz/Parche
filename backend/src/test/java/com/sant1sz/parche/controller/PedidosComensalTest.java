@@ -272,7 +272,7 @@ class PedidosComensalTest extends IntegracionTest {
         void quitarCancela() throws Exception {
             agregar(ana, calentado, 1, null);
             pedir(ana);
-            retirar(sesionDemo(UsuariosDemo.CORREO_MESERO), idAna).andExpect(status().isOk());
+            retirar(sesionDemo(UsuariosDemo.CORREO_MESERO), idAna, 18_000).andExpect(status().isOk());
 
             assertThat(jdbc.queryForList("select estado from pedido where id_comensal = ?", String.class, idAna))
                     .containsExactly("CANCELADO");
@@ -287,7 +287,7 @@ class PedidosComensalTest extends IntegracionTest {
             agregar(ana, calentado, 1, null);
             pedir(ana);
             agregar(ana, tinto, 1, null);
-            retirar(mesero, idAna).andExpect(status().isOk());
+            retirar(mesero, idAna, 18_000).andExpect(status().isOk());
 
             assertThat(jdbc.queryForList("select estado from pedido where id_comensal = ?", String.class, idAna))
                     .containsExactly("RECIBIDO");
@@ -321,6 +321,7 @@ class PedidosComensalTest extends IntegracionTest {
             String ruta = "$[?(@.idSesion == %d)].comensales[?(@.id == %d)].totalPedido";
             mockMvc.perform(get("/api/personal/mesas").with(con(mesero)))
                     .andExpect(jsonPath(ruta.formatted(sesion, idAna)).value(contains(18_000 + 2 * 3_500)))
+                    .andExpect(jsonPath(ruta.replace("totalPedido", "totalCarrito").formatted(sesion, idAna)).value(contains(18_000)))
                     .andExpect(jsonPath(ruta.formatted(sesion, idBeto)).value(contains(3_500)));
 
             jdbc.update("update pedido set estado = 'CANCELADO', cancelado_en = now() where id_comensal = ?", idBeto);
@@ -330,11 +331,31 @@ class PedidosComensalTest extends IntegracionTest {
         }
 
         @Test
+        @DisplayName("si lo que pidió cambió desde que el mesero lo vio, no se quita y responde 409")
+        void quitarConMontoViejo() throws Exception {
+            Cookie mesero = sesionDemo(UsuariosDemo.CORREO_MESERO);
+            agregar(ana, calentado, 1, null);
+            pedir(ana);
+            agregar(ana, tinto, 1, null);
+
+            retirar(mesero, idAna, 0)
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.codigo").value("MONTO_DESACTUALIZADO"));
+            mockMvc.perform(post("/api/personal/sesiones/{id}/comensales/{c}/retirar", sesion, idAna).with(con(mesero)))
+                    .andExpect(status().isBadRequest());
+
+            // Nada cambió: sigue en la mesa, su pedido sigue retenido y su carrito, intacto.
+            mesa(ana).andExpect(jsonPath("$.personas[0].pedidos[0].estado").value("RECIBIDO"))
+                    .andExpect(jsonPath("$.personas[0].carrito.length()").value(1));
+            retirar(mesero, idAna, 18_000).andExpect(status().isOk());
+        }
+
+        @Test
         @DisplayName("quien se quitó sin haber pedido nada ya no aparece en la mesa")
         void quitarSinPedidosNoAparece() throws Exception {
             Cookie beto = unirse("Beto").getResponse().getCookie(CookiesComensal.NOMBRE);
             agregar(ana, calentado, 1, null);
-            retirar(sesionDemo(UsuariosDemo.CORREO_MESERO), idAna).andExpect(status().isOk());
+            retirar(sesionDemo(UsuariosDemo.CORREO_MESERO), idAna, 0).andExpect(status().isOk());
 
             mesa(beto)
                     .andExpect(jsonPath("$.personas.length()").value(1))
@@ -426,8 +447,10 @@ class PedidosComensalTest extends IntegracionTest {
                 .contentType(MediaType.APPLICATION_JSON).content("{\"comensales\": [" + comensal + "]}"));
     }
 
-    private ResultActions retirar(Cookie personal, long comensal) throws Exception {
-        return mockMvc.perform(post("/api/personal/sesiones/{id}/comensales/{c}/retirar", sesion, comensal).with(con(personal)));
+    /** Quita a alguien; {@code visto} es el monto de pedidos que el mesero tenía en pantalla. */
+    private ResultActions retirar(Cookie personal, long comensal, long visto) throws Exception {
+        return mockMvc.perform(post("/api/personal/sesiones/{id}/comensales/{c}/retirar", sesion, comensal).with(con(personal))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"totalPedido\": " + visto + "}"));
     }
 
     private long producto(String nombre) {

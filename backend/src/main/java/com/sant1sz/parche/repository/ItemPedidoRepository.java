@@ -18,15 +18,23 @@ public interface ItemPedidoRepository extends JpaRepository<ItemPedido, Long> {
     Optional<ItemPedido> findByIdAndIdComensal(Long id, Long idComensal);
 
     /**
-     * Lo que pidió cada comensal de estas sesiones (pedidos enviados y no cancelados), con el precio
-     * fijado al pedir. Cada fila es {@code [idComensal, total en pesos]}.
+     * Totales de cada comensal de estas sesiones del negocio. Cada fila es
+     * {@code [idComensal, pedido, carrito]}, en pesos:
+     * <ul>
+     *   <li>pedido: lo enviado y no cancelado, con el precio fijado al pedir;</li>
+     *   <li>carrito: lo que no ha enviado, con el precio vigente del producto (como lo ve el cliente).</li>
+     * </ul>
      */
     @Query("""
-            select i.idComensal, sum(i.precioUnitario * i.cantidad)
-            from ItemPedido i, Pedido p
-            where p.id = i.idPedido
-              and p.estado <> com.sant1sz.parche.model.EstadoPedido.CANCELADO
-              and i.idSesion in :sesiones
+            select i.idComensal,
+                   coalesce(sum(case when p.estado <> com.sant1sz.parche.model.EstadoPedido.CANCELADO
+                                     then i.precioUnitario * i.cantidad else 0 end), 0),
+                   coalesce(sum(case when i.idPedido is null
+                                     then coalesce(pr.precio, i.precioUnitario) * i.cantidad else 0 end), 0)
+            from ItemPedido i
+            left join Pedido p on p.id = i.idPedido and p.idNegocio = :idNegocio
+            left join Producto pr on pr.id = i.idProducto and pr.idNegocio = :idNegocio
+            where i.idNegocio = :idNegocio and i.idSesion in :sesiones
             group by i.idComensal""")
-    List<Object[]> totalPedidoPorComensal(@Param("sesiones") Collection<Long> sesiones);
+    List<Object[]> totalesPorComensal(@Param("idNegocio") Long idNegocio, @Param("sesiones") Collection<Long> sesiones);
 }
