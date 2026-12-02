@@ -213,7 +213,7 @@ El personal (dueño, mesero y cocina) ingresa con correo y contraseña en `/pers
 - **CSRF.** Con `SameSite=Lax` el navegador no envía la cookie en peticiones que cambian datos iniciadas desde otro sitio. Por eso ningún `GET` de la API cambia datos, y una prueba obliga a revisar cada `GET` nuevo.
 - **Contraseñas.** Se guardan con BCrypt (`{bcrypt}$2a$...`).
   - Correo inexistente, contraseña incorrecta y usuario inactivo responden igual y tardan lo mismo.
-  - Después de 5 intentos fallidos con un correo, o 20 desde una misma IP, en 15 minutos, responde `429` con `Retry-After`.
+  - En 15 minutos, 5 intentos fallidos con un correo desde una misma IP, 30 con un correo sumando todas las IP o 20 desde una misma IP responden `429` con `Retry-After`. Así, quien adivina desde un lugar no bloquea a la persona real, que ingresa desde otro.
   - El límite por IP solo cuenta IP públicas: ver [`docs/pendientes.md`](docs/pendientes.md) (fase 5).
 - **Permisos.** Lo público es el menú, la mesa por token, ingresar y salir; lo demás exige sesión. Los permisos por rol se ponen con `@PreAuthorize` en cada endpoint.
 
@@ -269,7 +269,7 @@ cd backend
 .\mvnw.cmd verify
 ```
 
-Son pruebas de integración contra un PostgreSQL 18 real en Testcontainers, así que Docker tiene que estar corriendo. Cubren los dos endpoints (éxito, 404, validaciones, negocios y mesas inactivos, aislamiento entre negocios), el cuerpo de error uniforme, el resultado de las migraciones, las restricciones del modelo de pedidos (una sesión por mesa, nada mezclado entre negocios ni mesas, límites del QR), los pagos que cubren a uno o varios comensales, y la sesión del personal (ingreso, renovación, vencimiento, límite de intentos y permisos por rol).
+Son pruebas de integración contra un PostgreSQL 18 real en Testcontainers, así que Docker tiene que estar corriendo. Cubren los endpoints del menú y de la mesa (éxito, 404, validaciones, negocios y mesas inactivos, aislamiento entre negocios), el cuerpo de error uniforme, el resultado de las migraciones, las restricciones del modelo de pedidos (una sesión por mesa, nada mezclado entre negocios ni mesas, límites del QR), los pagos que cubren a uno o varios comensales, y la sesión del personal (ingreso, renovación, vencimiento, límite de intentos y permisos por rol).
 
 Para la web:
 

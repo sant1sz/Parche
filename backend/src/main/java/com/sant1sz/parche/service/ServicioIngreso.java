@@ -34,7 +34,8 @@ public class ServicioIngreso {
     @Transactional(readOnly = true)
     public UsuarioAutenticado ingresar(String correo, String contrasena, String ip) {
         String correoNormalizado = normalizar(correo);
-        limitador.verificar(correoNormalizado, ip);
+        // El intento se cuenta antes de comprobar la contraseña (ver LimitadorIntentos).
+        LimitadorIntentos.Reserva intento = limitador.reservar(correoNormalizado, ip);
 
         Optional<Usuario> encontrado = usuarios.buscarPorCorreo(correoNormalizado);
         boolean contrasenaCorrecta = coincide(contrasena, encontrado.map(Usuario::getHashContrasena).orElse(hashDeRelleno));
@@ -44,10 +45,9 @@ public class ServicioIngreso {
                 && encontrado.get().getNegocio().isActivo();
 
         if (!valido) {
-            limitador.registrarFallo(correoNormalizado, ip);
             throw new CredencialesInvalidasException();
         }
-        limitador.registrarExito(correoNormalizado);
+        limitador.liberar(intento);
         return UsuarioAutenticado.de(encontrado.get());
     }
 
