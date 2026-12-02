@@ -41,6 +41,12 @@
     box-shadow: 0 0 0 1000px var(--surface) inset;
   }
 
+  /* Texto de ejemplo en los campos: secundario, con el contraste de ink-muted. */
+  ::placeholder {
+    color: var(--ink-muted);
+    opacity: 1;
+  }
+
   /* Edge agrega su propio botón para ver la contraseña; los formularios ya traen el suyo. */
   input::-ms-reveal,
   input::-ms-clear {

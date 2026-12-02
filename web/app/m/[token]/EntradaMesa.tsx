@@ -14,7 +14,14 @@ type Estado =
   | { tipo: "noEncontrada"; mensaje: string }
   | { tipo: "nombre"; mesa: Mesa }
   | { tipo: "dentro"; sesion: SesionComensal }
-  | { tipo: "terminado"; mesa: Mesa | null; mensaje: string; puedeVolver: boolean };
+  | {
+      tipo: "terminado";
+      /** Para la cabecera: la mesa tal como se vio desde dentro. */
+      mesa: Pick<Mesa, "numero" | "negocio"> | null;
+      /** Para "Volver a entrar"; null si no se puede. */
+      paraVolver: Mesa | null;
+      mensaje: string;
+    };
 
 const CADA = 15_000;
 
@@ -50,7 +57,6 @@ export function EntradaMesa({ token }: { token: string }) {
 
   useEffect(() => {
     // Carga inicial al abrir el QR.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void cargar();
   }, [cargar]);
 
@@ -64,12 +70,13 @@ export function EntradaMesa({ token }: { token: string }) {
         setEstado({ tipo: "dentro", sesion });
       } catch (e) {
         if (e instanceof ErrorApi && e.status === 401) {
-          setEstado({
+          const mesa = mesaRef.current;
+          setEstado((anterior) => ({
             tipo: "terminado",
-            mesa: mesaRef.current,
+            mesa: anterior.tipo === "dentro" ? { numero: anterior.sesion.mesa.numero, negocio: anterior.sesion.negocio } : mesa,
+            paraVolver: e.codigo !== "MESA_CERRADA" ? mesa : null,
             mensaje: e.message,
-            puedeVolver: e.codigo !== "MESA_CERRADA",
-          });
+          }));
         }
       }
     }, CADA);
@@ -135,10 +142,10 @@ export function EntradaMesa({ token }: { token: string }) {
             <p role="status" className="text-title">
               {estado.mensaje}
             </p>
-            {estado.puedeVolver && estado.mesa && (
+            {estado.paraVolver && (
               <button
                 type="button"
-                onClick={() => setEstado({ tipo: "nombre", mesa: estado.mesa! })}
+                onClick={() => estado.paraVolver && setEstado({ tipo: "nombre", mesa: estado.paraVolver })}
                 className="h-14 w-full rounded-lg bg-surface px-4 text-label text-ink"
               >
                 Volver a entrar
@@ -189,6 +196,7 @@ function PedirNombre({ mesa, token, alEntrar }: { mesa: Mesa; token: string; alE
               value={nombre}
               onChange={(e) => setNombre(e.target.value)}
               maxLength={40}
+              placeholder="Tu nombre"
               autoComplete="given-name"
               autoCapitalize="words"
               enterKeyHint="go"
