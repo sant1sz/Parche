@@ -13,8 +13,10 @@ import {
   mesasAbiertas,
   retirarComensal,
   type EstadoSesion,
+  type ComensalMesa,
   type MesaPersonal,
 } from "@/lib/mesa";
+import { avisoAlQuitar } from "@/lib/retirar";
 import { RUTA_INGRESO, RUTA_INICIO, usuarioActual, type UsuarioSesion } from "@/lib/sesion";
 
 const CADA = 15_000;
@@ -31,12 +33,14 @@ export function MesasAbiertas() {
   // Sube con cada acción del mesero: una consulta que empezó antes no debe pisar su resultado.
   const version = useRef(0);
 
-  const cargar = useCallback(async () => {
+  /** Trae las mesas. Devuelve las nuevas, o null si no se pudo. */
+  const cargar = useCallback(async (): Promise<MesaPersonal[] | null> => {
     const inicio = version.current;
     try {
       const [usuario, mesas] = await Promise.all([usuarioActual(), mesasAbiertas()]);
-      if (version.current !== inicio) return;
+      if (version.current !== inicio) return mesas;
       setEstado({ tipo: "listo", usuario, mesas, sinActualizar: false });
+      return mesas;
     } catch (e) {
       if (e instanceof ErrorApi && e.status === 401) {
         window.location.replace(`${RUTA_INGRESO}?siguiente=/personal/mesas`);
@@ -50,6 +54,7 @@ export function MesasAbiertas() {
             : { tipo: "error", mensaje: e instanceof ErrorApi ? e.message : "No pudimos cargar las mesas." },
         );
       }
+      return null;
     }
   }, []);
 
@@ -128,7 +133,7 @@ export function MesasAbiertas() {
         ) : (
           <ul className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
             {mesas.map((mesa) => (
-              <TarjetaMesa key={mesa.idSesion} mesa={mesa} alCambiar={reemplazar} alCerrar={quitar} />
+              <TarjetaMesa key={mesa.idSesion} mesa={mesa} alCambiar={reemplazar} alCerrar={quitar} alRecargar={cargar} />
             ))}
           </ul>
         )}
@@ -147,14 +152,19 @@ function TarjetaMesa({
   mesa,
   alCambiar,
   alCerrar,
+  alRecargar,
 }: {
   mesa: MesaPersonal;
   alCambiar: (m: MesaPersonal) => void;
   alCerrar: (idSesion: number) => void;
+  /** Vuelve a traer las mesas: por ejemplo, si el monto que se veía ya cambió. */
+  alRecargar: () => Promise<MesaPersonal[] | null>;
 }) {
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [preguntando, setPreguntando] = useState<"cerrar" | number | null>(null);
+  // Al preguntar si se quita a alguien se guarda lo que el mesero ve en ese momento: el aviso muestra
+  // eso, y eso se envía al servidor, aunque la actualización de cada 15 s traiga otros valores.
+  const [preguntando, setPreguntando] = useState<"cerrar" | { id: number; visto: ComensalMesa } | null>(null);
 
   async function hacer(accion: () => Promise<void>) {
     setOcupado(true);
@@ -166,6 +176,28 @@ function TarjetaMesa({
       setError(e instanceof ErrorApi ? e.message : "No pudimos hacerlo. Intenta de nuevo.");
     } finally {
       setOcupado(false);
+    }
+  }
+
+  /**
+   * Quita a alguien con lo que el mesero vio en el aviso. Si eso cambió (409), se traen las mesas y la
+   * pregunta sigue abierta con lo nuevo; si la persona ya no está, se cierra sin error.
+   */
+  async function quitarConLoVisto(idComensal: number, visto: ComensalMesa) {
+    try {
+      alCambiar(await retirarComensal(mesa.idSesion, idComensal, visto));
+    } catch (e) {
+      if (!(e instanceof ErrorApi && e.codigo === "MONTO_DESACTUALIZADO")) throw e;
+      const mesas = await alRecargar();
+      if (!mesas) {
+        // Sin las mesas nuevas no se puede mostrar lo actual: se cierra la pregunta con el error.
+        setPreguntando(null);
+        throw e;
+      }
+      const ahora = mesas.find((m) => m.idSesion === mesa.idSesion)?.comensales.find((x) => x.id === idComensal);
+      if (!ahora) return;
+      setPreguntando({ id: idComensal, visto: ahora });
+      throw e;
     }
   }
 
@@ -187,6 +219,15 @@ function TarjetaMesa({
         <span>Última actividad {hace(mesa.ultimaActividadEn)}</span>
       </div>
 
+      {mesa.pedidosPorConfirmar > 0 && (
+        <p className="flex items-start gap-3 text-body">
+          <Clock size={20} strokeWidth={2} aria-hidden="true" className="mt-0.5 shrink-0" />
+          {mesa.pedidosPorConfirmar === 1
+            ? "1 pedido espera tu confirmación para llegar a la cocina."
+            : `${mesa.pedidosPorConfirmar} pedidos esperan tu confirmación para llegar a la cocina.`}
+        </p>
+      )}
+
       {mesa.revisar && (
         <p className="flex items-start gap-3 text-body">
           <Clock size={20} strokeWidth={2} aria-hidden="true" className="mt-0.5 shrink-0" />
@@ -195,39 +236,58 @@ function TarjetaMesa({
       )}
 
       <ul className="flex flex-col">
-        {mesa.comensales.map((c) => (
-          <li key={c.id} className="flex items-center gap-3 border-b border-line py-3 last:border-b-0">
-            <Avatar nombre={c.nombre} color={colorFijo(c.orden)} />
-            <div className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-heading">{c.nombre}</span>
-              <span className="text-small text-ink-muted">{c.confirmado ? "Confirmado" : "Por confirmar"}</span>
-            </div>
-            {preguntando === c.id ? (
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={ocupado}
-                  onClick={() => hacer(async () => alCambiar(await retirarComensal(mesa.idSesion, c.id)))}
-                  className="h-11 rounded-md bg-surface px-3 text-label"
-                >
-                  Sí, quitar
-                </button>
-                <button type="button" onClick={() => setPreguntando(null)} className="h-11 rounded-md px-3 text-label text-ink-muted">
-                  No
-                </button>
-              </div>
-            ) : (
+        {mesa.comensales.map((c) => {
+          const visto = preguntando !== null && preguntando !== "cerrar" && preguntando.id === c.id ? preguntando.visto : null;
+          const aviso = visto ? avisoAlQuitar(visto) : null;
+          // Segunda confirmación (docs/diseno, "Acciones en listas del personal"). Si ya pidió algo, antes
+          // se ve el monto y qué pasa con sus pedidos.
+          const confirmacion = (
+            <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() => setPreguntando(c.id)}
-                aria-label={`Quitar a ${c.nombre}: no está en la mesa`}
+                disabled={ocupado}
+                onClick={() => hacer(async () => quitarConLoVisto(c.id, visto ?? c))}
                 className="h-11 rounded-md bg-surface px-3 text-label"
               >
-                Quitar
+                Sí, quitar
               </button>
-            )}
-          </li>
-        ))}
+              <button type="button" onClick={() => setPreguntando(null)} className="h-11 rounded-md px-3 text-label text-ink-muted">
+                No
+              </button>
+            </div>
+          );
+          return (
+            <li key={c.id} className="flex flex-col gap-3 border-b border-line py-3 last:border-b-0">
+              <div className="flex items-center gap-3">
+                <Avatar nombre={c.nombre} color={colorFijo(c.orden)} />
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate text-heading">{c.nombre}</span>
+                  <span className="text-small text-ink-muted">{c.confirmado ? "Confirmado" : "Por confirmar"}</span>
+                </div>
+                {!visto ? (
+                  <button
+                    type="button"
+                    onClick={() => setPreguntando({ id: c.id, visto: c })}
+                    aria-label={`Quitar a ${c.nombre}: no está en la mesa`}
+                    className="h-11 rounded-md bg-surface px-3 text-label"
+                  >
+                    Quitar
+                  </button>
+                ) : (
+                  aviso === null && confirmacion
+                )}
+              </div>
+              {aviso !== null && (
+                <div className="flex flex-col gap-3 rounded-md border border-line p-3">
+                  <p className="text-body" role="status">
+                    {aviso}
+                  </p>
+                  {confirmacion}
+                </div>
+              )}
+            </li>
+          );
+        })}
       </ul>
 
       {error && (

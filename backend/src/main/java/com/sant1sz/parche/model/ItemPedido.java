@@ -58,6 +58,11 @@ public class ItemPedido {
     }
 
     public ItemPedido(Long idNegocio, Long idSesion, Long idComensal, Producto producto, short cantidad, String nota) {
+        this(idNegocio, idSesion, idComensal, producto, cantidad, nota, Instant.now());
+    }
+
+    public ItemPedido(
+            Long idNegocio, Long idSesion, Long idComensal, Producto producto, short cantidad, String nota, Instant ahora) {
         this.idNegocio = idNegocio;
         this.idSesion = idSesion;
         this.idComensal = idComensal;
@@ -66,7 +71,7 @@ public class ItemPedido {
         this.precioUnitario = producto.getPrecio();
         this.cantidad = validarCantidad(cantidad);
         this.nota = nota;
-        this.creadoEn = Instant.now();
+        this.creadoEn = ahora;
     }
 
     public boolean enCarrito() {
@@ -88,6 +93,13 @@ public class ItemPedido {
         this.idPedido = idPedido;
         this.nombreProducto = producto.getNombre();
         this.precioUnitario = producto.getPrecio();
+    }
+
+    public void cambiarNota(String nota) {
+        if (!enCarrito()) {
+            throw new IllegalStateException("No se puede cambiar un ítem ya enviado.");
+        }
+        this.nota = nota;
     }
 
     public void cambiarCantidad(short cantidad) {

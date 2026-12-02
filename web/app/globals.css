@@ -12,6 +12,11 @@
   }
 
   body {
+    /* Área segura del iPhone (notch y bordes redondeados). El margen de abajo lo pone cada pie
+       fijo con pb-segura, para que su fondo llegue hasta el borde. */
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
     background-color: var(--ground);
     color: var(--ink);
     font-family: var(--font-sans);
@@ -79,4 +84,9 @@
   &::-webkit-scrollbar {
     display: none;
   }
+}
+
+/* Margen inferior de un pie fijo: el espacio del token más el área segura del iPhone. */
+@utility pb-segura {
+  padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
 }

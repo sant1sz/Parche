@@ -51,10 +51,14 @@ public class Pedido {
     }
 
     public Pedido(Long idNegocio, Long idSesion, Long idComensal) {
+        this(idNegocio, idSesion, idComensal, Instant.now());
+    }
+
+    public Pedido(Long idNegocio, Long idSesion, Long idComensal, Instant ahora) {
         this.idNegocio = idNegocio;
         this.idSesion = idSesion;
         this.idComensal = idComensal;
-        this.creadoEn = Instant.now();
+        this.creadoEn = ahora;
     }
 
     /**
@@ -62,10 +66,13 @@ public class Pedido {
      * Se puede cancelar mientras no esté listo. ENTREGADO y CANCELADO son finales.
      */
     public void cambiarEstado(EstadoPedido nuevo) {
+        cambiarEstado(nuevo, Instant.now());
+    }
+
+    public void cambiarEstado(EstadoPedido nuevo, Instant ahora) {
         if (!puedePasarA(nuevo)) {
             throw new IllegalStateException("Un pedido " + estado + " no puede pasar a " + nuevo + ".");
         }
-        Instant ahora = Instant.now();
         switch (nuevo) {
             case EN_PREPARACION -> enPreparacionEn = ahora;
             case LISTO -> listoEn = ahora;

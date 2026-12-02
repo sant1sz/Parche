@@ -97,6 +97,13 @@ public class ManejadorErrores extends ResponseEntityExceptionHandler {
         return handleExceptionInternal(ex, cuerpo, new HttpHeaders(), HttpStatus.CONFLICT, request);
     }
 
+    @ExceptionHandler(ProductosNoDisponiblesException.class)
+    ResponseEntity<Object> productosNoDisponibles(ProductosNoDisponiblesException ex, WebRequest request) {
+        ProblemDetail cuerpo = problema(HttpStatus.CONFLICT, "PRODUCTO_NO_DISPONIBLE", ex.getMessage());
+        cuerpo.setProperty("items", ex.getIdsItems());
+        return handleExceptionInternal(ex, cuerpo, new HttpHeaders(), HttpStatus.CONFLICT, request);
+    }
+
     @ExceptionHandler(DatoInvalidoException.class)
     ResponseEntity<Object> datoInvalido(DatoInvalidoException ex, WebRequest request) {
         return validacion(ex, List.of(new ErrorCampo(ex.getCampo(), ex.getMessage())), new HttpHeaders(), request);

@@ -114,6 +114,8 @@ La web queda en `http://localhost:3000`. El sistema de diseño se ve en `http://
 
 La web reenvía `/api/*` al backend (`http://localhost:8080` por defecto). Si el backend está en otra dirección, crea `web/.env.local` con `API_URL=...`: Next lee las variables de su propia carpeta.
 
+Para probar desde el celular en la misma red Wi-Fi, abre la web con la IP del computador (en PowerShell, `ipconfig`, "Dirección IPv4"), por ejemplo `http://192.168.1.3:3000/m/...`. Antes agrega esa IP a `web/.env.local` con `DEV_ORIGENES=192.168.1.3` (varias, separadas por comas) y reinicia `npm run dev`. Sin esto, Next bloquea en desarrollo los recursos pedidos desde otro host y la página se queda en "Cargando…". Si el celular no conecta, revisa que el Firewall de Windows permita Node.js en redes privadas.
+
 ## Diseño
 
 La identidad visual vive en [`docs/diseno/`](docs/diseno/): [`sistema-de-diseno.md`](docs/diseno/sistema-de-diseno.md) tiene las reglas (voz, temas, color, tipografía, patrones) y [`tokens.json`](docs/diseno/tokens.json), los valores.
@@ -194,10 +196,23 @@ El QR de cada mesa abre `/m/{token}` en la web.
 | `POST /api/mesas/{token}/comensales` | Público | Entra a la mesa con `{ "nombre" }`: se une a la sesión vigente o abre una nueva. Deja el token del comensal en la cookie `parche_comensal`. |
 | `GET /api/comensal/yo` | Cookie del comensal | Su mesa, él mismo (con `confirmado`) y quienes están con él. Sirve para recuperar el lugar al volver. |
 | `POST /api/comensal/salir` | Público | Borra la cookie en ese navegador ("No soy yo"). |
-| `GET /api/personal/mesas` | Mesero o dueño | Mesas abiertas de su negocio, con sus comensales y si llevan más de 2 horas sin actividad. |
+| `GET /api/personal/mesas` | Mesero o dueño | Mesas abiertas de su negocio, con sus comensales (y lo que ya pidió cada uno, `totalPedido`) y si llevan más de 2 horas sin actividad. |
 | `POST /api/personal/sesiones/{id}/confirmar` | Mesero o dueño | Confirma a los comensales indicados en `{ "comensales": [...] }`. |
-| `POST /api/personal/sesiones/{id}/comensales/{idComensal}/retirar` | Mesero o dueño | "No está en la mesa": su cookie deja de valer. |
+| `POST /api/personal/sesiones/{id}/comensales/{idComensal}/retirar` | Mesero o dueño | "No está en la mesa": su cookie deja de valer y su carrito sin enviar se descarta. Sus pedidos siguen si ya estaba confirmado; si no, se cancelan. Lleva lo que vio el mesero en el aviso, `{ "totalPedido", "totalCarrito", "confirmado" }`: si cambió, responde 409 (`MONTO_DESACTUALIZADO`) y no quita a nadie. Quitar a alguien que ya no está responde la mesa como está. |
 | `POST /api/personal/sesiones/{id}/cerrar` | Mesero o dueño | Cierra la mesa. |
+
+### Menú, carrito y pedidos del comensal
+
+Todos con la cookie del comensal. Las respuestas del carrito y de "Pedir" devuelven la mesa actualizada.
+
+| Endpoint | Qué hace |
+| --- | --- |
+| `GET /api/comensal/menu` | Categorías activas con todos sus productos; los agotados con `disponible: false`. |
+| `GET /api/comensal/mesa` | Cada persona con su carrito (precios vigentes) y sus pedidos (estado, `enEspera`), más el total de la mesa. |
+| `POST /api/comensal/carrito` | `{ "idProducto", "cantidad", "nota" }`. Si ya hay una línea del mismo producto con la misma nota, suma. |
+| `PATCH /api/comensal/carrito/{idItem}` | `{ "cantidad", "nota" }`, solo en el carrito propio. |
+| `DELETE /api/comensal/carrito/{idItem}` | Quita una línea del carrito propio. |
+| `POST /api/comensal/pedidos` | "Pedir": envía todo el carrito propio como un pedido. Responde 409 con el carrito vacío (`CARRITO_VACIO`), con la cuenta pedida (`CUENTA_PEDIDA`) o con productos que se agotaron (`PRODUCTO_NO_DISPONIBLE`, con la lista `items`). |
 
 ### Errores
 
@@ -261,6 +276,19 @@ Ninguna contraseña ni hash está en el repositorio. Si cambias la variable, el 
   - En `/personal/mesas` se marcan las mesas con más de 2 horas sin actividad.
 - **Cuenta pedida.** Con la cuenta pedida se puede entrar a la mesa (por ejemplo, para ver la parte propia) pero no pedir más.
 
+## Menú y carrito
+
+- **El menú.** Es una sola lista con una sección por categoría. Los chips de categoría quedan fijos arriba al hacer scroll. Los productos agotados se ven en `ink-muted` con "Agotado", sin botón.
+- **El carrito de cada persona** vive en el servidor. Cada una edita solo el suyo, y la mesa ve lo de todos: en el menú, con los avatares de quienes eligieron o pidieron cada producto, y en "La mesa", con lo que cada uno está eligiendo y lo que ya pidió.
+- **Notas.** Cada línea puede llevar una nota de hasta 140 caracteres ("sin cebolla"). El mismo producto con otra nota es otra línea. Mientras está en el carrito se ve el precio vigente, y al pedir quedan fijos el nombre y el precio.
+- **"Pedir"** envía todo el carrito propio a la cocina. "Pagar mi parte" queda para la cuenta (bloque 9).
+  - Si un producto se agotó mientras estaba en el carrito, no se envía nada hasta quitarlo.
+  - Dos toques seguidos en "Pedir" crean un solo pedido, porque se bloquea la fila de la mesa.
+- **Pedidos retenidos.** El pedido de un comensal sin confirmar se guarda, pero la cocina no lo ve hasta que el mesero lo confirme. El cliente lo ve como "Esperando al mesero", y el mesero, como "1 pedido espera tu confirmación". Si el mesero quita a alguien sin confirmar, sus pedidos retenidos se cancelan. Si ya estaba confirmado, sus pedidos siguen: la cocina los ve, cuentan en el total de la mesa y en "La mesa" sale como "Ya no está en la mesa".
+- **Cambios al mismo tiempo.** Agregar, cambiar, quitar y "Pedir" bloquean la fila de la mesa, igual que el mesero al confirmar, quitar o cerrar: un cambio en el carrito no deshace un cierre de mesa ni saca una línea de un pedido ya enviado. Si al cambiar la nota una línea queda igual a otra, se juntan.
+- **Actividad.** Los cambios en el carrito y los pedidos mantienen viva la sesión, siempre que el mesero ya haya confirmado a alguien en la mesa.
+- **Área segura del iPhone.** La web ocupa toda la pantalla (`viewport-fit=cover`). El contenido respeta el notch y los bordes, y el pie fijo usa `pb-segura`.
+
 ## Base de datos y datos de ejemplo
 
 - El esquema se define **solo** con migraciones versionadas en `db/migration` (`V{n}__descripcion.sql`). Las migraciones ya aplicadas no se editan.
@@ -302,7 +330,7 @@ cd backend
 .\mvnw.cmd verify
 ```
 
-Son pruebas de integración contra un PostgreSQL 18 real en Testcontainers, así que Docker tiene que estar corriendo. Cubren los endpoints del menú y de la mesa (éxito, 404, validaciones, negocios y mesas inactivos, aislamiento entre negocios), el cuerpo de error uniforme, el resultado de las migraciones, las restricciones del modelo de pedidos (una sesión por mesa, nada mezclado entre negocios ni mesas, límites del QR), los pagos que cubren a uno o varios comensales, la sesión del personal (ingreso, renovación, vencimiento, límite de intentos y permisos por rol) y la sesión de mesa (entrar, recuperar el lugar, escaneos simultáneos, confirmar, quitar, cerrar y cierres por inactividad).
+Son pruebas de integración contra un PostgreSQL 18 real en Testcontainers, así que Docker tiene que estar corriendo. Cubren los endpoints del menú y de la mesa (éxito, 404, validaciones, negocios y mesas inactivos, aislamiento entre negocios), el cuerpo de error uniforme, el resultado de las migraciones, las restricciones del modelo de pedidos (una sesión por mesa, nada mezclado entre negocios ni mesas, límites del QR), los pagos que cubren a uno o varios comensales, la sesión del personal (ingreso, renovación, vencimiento, límite de intentos y permisos por rol) la sesión de mesa (entrar, recuperar el lugar, escaneos simultáneos, confirmar, quitar, cerrar y cierres por inactividad) y el carrito y los pedidos (sumar, notas, límites, agotados, retención, actividad y doble toque en "Pedir").
 
 Para la web:
 

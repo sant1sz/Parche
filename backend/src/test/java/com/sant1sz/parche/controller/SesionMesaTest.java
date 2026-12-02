@@ -452,8 +452,12 @@ class SesionMesaTest extends IntegracionTest {
     }
 
     private ResultActions pedirRetiro(Cookie personal, long sesion, long comensal) throws Exception {
+        // En estas pruebas nadie pidió ni eligió nada: el mesero vio $0 y si estaba confirmado.
+        Boolean confirmado = jdbc.queryForObject("select confirmado_en is not null from comensal where id = ?", Boolean.class, comensal);
         return mockMvc.perform(post("/api/personal/sesiones/{id}/comensales/{comensal}/retirar", sesion, comensal)
-                .with(con(personal)));
+                .with(con(personal))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"totalPedido\": 0, \"totalCarrito\": 0, \"confirmado\": " + confirmado + "}"));
     }
 
     private ResultActions pedirCierre(Cookie personal, long sesion) throws Exception {

@@ -19,9 +19,32 @@ public class ConflictoException extends RuntimeException {
                 "Hay " + maximo + " personas esperando que el mesero las confirme. Pídele que confirme la mesa.");
     }
 
+    public static ConflictoException montoDesactualizado(String nombre) {
+        return new ConflictoException("MONTO_DESACTUALIZADO",
+                "Lo de " + nombre + " cambió mientras mirabas. Revisa el aviso y vuelve a confirmar.");
+    }
+
     public static ConflictoException listaDesactualizada() {
         return new ConflictoException("LISTA_DESACTUALIZADA",
                 "La mesa cambió mientras la mirabas. Revisa la lista y vuelve a confirmar.");
+    }
+
+    public static ConflictoException cuentaPedida() {
+        return new ConflictoException("CUENTA_PEDIDA",
+                "La cuenta ya se pidió. Si quieren pedir algo más, llama al mesero.");
+    }
+
+    public static ConflictoException carritoVacio() {
+        return new ConflictoException("CARRITO_VACIO", "Tu carrito está vacío. Agrega algo del menú para pedir.");
+    }
+
+    public static ConflictoException carritoLleno(int maximo) {
+        return new ConflictoException("CARRITO_LLENO",
+                "Tu carrito ya tiene " + maximo + " productos distintos. Pide estos primero.");
+    }
+
+    public static ConflictoException productoNoDisponible() {
+        return new ConflictoException("PRODUCTO_NO_DISPONIBLE", "Este producto ya no está disponible.");
     }
 
     public static ConflictoException mesaCerrada() {

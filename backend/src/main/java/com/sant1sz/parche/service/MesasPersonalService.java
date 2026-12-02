@@ -2,14 +2,19 @@ package com.sant1sz.parche.service;
 
 import com.sant1sz.parche.config.UsuarioAutenticado;
 import com.sant1sz.parche.dto.MesaPersonalResponse;
+import com.sant1sz.parche.dto.RetirarComensalRequest;
 import com.sant1sz.parche.exception.ConflictoException;
 import com.sant1sz.parche.exception.RecursoNoEncontradoException;
 import com.sant1sz.parche.model.Comensal;
+import com.sant1sz.parche.model.EstadoPedido;
+import com.sant1sz.parche.model.Pedido;
 import com.sant1sz.parche.model.EstadoSesion;
 import com.sant1sz.parche.model.Mesa;
 import com.sant1sz.parche.model.SesionMesa;
 import com.sant1sz.parche.repository.ComensalRepository;
 import com.sant1sz.parche.repository.MesaRepository;
+import com.sant1sz.parche.repository.ItemPedidoRepository;
+import com.sant1sz.parche.repository.PedidoRepository;
 import com.sant1sz.parche.repository.SesionMesaRepository;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
@@ -36,6 +41,8 @@ public class MesasPersonalService {
     private final SesionMesaRepository sesiones;
     private final ComensalRepository comensales;
     private final MesaRepository mesas;
+    private final PedidoRepository pedidos;
+    private final ItemPedidoRepository items;
     private final EntityManager em;
     private final Clock reloj;
 
@@ -43,11 +50,15 @@ public class MesasPersonalService {
             SesionMesaRepository sesiones,
             ComensalRepository comensales,
             MesaRepository mesas,
+            PedidoRepository pedidos,
+            ItemPedidoRepository items,
             EntityManager em,
             Clock reloj) {
         this.sesiones = sesiones;
         this.comensales = comensales;
         this.mesas = mesas;
+        this.pedidos = pedidos;
+        this.items = items;
         this.em = em;
         this.reloj = reloj;
     }
@@ -74,8 +85,19 @@ public class MesasPersonalService {
         Map<Long, Mesa> mesasPorId = mesas.findAllById(activas.stream().map(SesionMesa::getIdMesa).toList())
                 .stream()
                 .collect(Collectors.toMap(Mesa::getId, Function.identity()));
+        Map<Long, List<Pedido>> recibidosPorSesion = pedidos
+                .findByIdSesionInAndEstado(activas.stream().map(SesionMesa::getId).toList(), EstadoPedido.RECIBIDO)
+                .stream()
+                .collect(Collectors.groupingBy(Pedido::getIdSesion));
+        Map<Long, Totales> totales = totales(usuario, activas.stream().map(SesionMesa::getId).toList());
         return activas.stream()
-                .map(s -> respuesta(s, mesasPorId.get(s.getIdMesa()), porSesion.getOrDefault(s.getId(), List.of()), ahora))
+                .map(s -> respuesta(
+                        s,
+                        mesasPorId.get(s.getIdMesa()),
+                        porSesion.getOrDefault(s.getId(), List.of()),
+                        recibidosPorSesion.getOrDefault(s.getId(), List.of()),
+                        totales,
+                        ahora))
                 .toList();
     }
 
@@ -107,12 +129,33 @@ public class MesasPersonalService {
 
     /** La persona no está en la mesa: su lugar deja de valer de inmediato. */
     @Transactional
-    public MesaPersonalResponse retirar(UsuarioAutenticado usuario, Long idSesion, Long idComensal) {
+    public MesaPersonalResponse retirar(
+            UsuarioAutenticado usuario, Long idSesion, Long idComensal, RetirarComensalRequest visto) {
         SesionMesa sesion = sesionBloqueada(usuario, idSesion);
         Comensal comensal = comensales.findById(idComensal)
                 .filter(c -> c.getIdSesion().equals(sesion.getId()))
                 .orElseThrow(() -> new RecursoNoEncontradoException("Esa persona no está en esta mesa."));
+        // Otro mesero ya la quitó: no hay nada que comparar, se responde con la mesa como está.
+        if (comensal.retirado()) {
+            return respuesta(usuario, sesion);
+        }
+        // Con la mesa bloqueada nadie pide ni confirma mientras tanto. Si lo que vio el mesero en el
+        // aviso ya no es así (su pantalla se actualiza cada 15 s), no se quita sin que lo vea.
+        Totales actuales = totales(usuario, List.of(sesion.getId())).getOrDefault(comensal.getId(), Totales.CERO);
+        if (actuales.pedido() != visto.totalPedido()
+                || actuales.carrito() != visto.totalCarrito()
+                || comensal.confirmado() != visto.confirmado()) {
+            throw ConflictoException.montoDesactualizado(comensal.getNombre());
+        }
         Instant ahora = reloj.instant();
+        // Sus pedidos que la cocina nunca vio (estaba sin confirmar) se cancelan. Los de alguien ya
+        // confirmado no se tocan: lo que se cocinó, se cobra.
+        if (!comensal.confirmado()) {
+            pedidos.findByIdComensalAndEstado(comensal.getId(), EstadoPedido.RECIBIDO)
+                    .forEach(p -> p.cambiarEstado(EstadoPedido.CANCELADO, ahora));
+        }
+        // Lo que tenía en el carrito sin enviar se descarta: no llega a la cocina ni a la cuenta.
+        items.deleteAll(items.findByIdComensalAndIdPedidoIsNullOrderByIdAsc(comensal.getId()));
         comensal.retirar(usuario.id(), ahora);
         sesion.registrarActividad(ahora);
         return respuesta(usuario, sesion);
@@ -152,10 +195,39 @@ public class MesasPersonalService {
                 .filter(c -> !c.retirado())
                 .toList();
         Mesa mesa = mesas.findById(sesion.getIdMesa()).orElseThrow();
-        return respuesta(sesion, mesa, enLaMesa, reloj.instant());
+        List<Pedido> recibidos = pedidos.findByIdSesionInAndEstado(List.of(sesion.getId()), EstadoPedido.RECIBIDO);
+        return respuesta(sesion, mesa, enLaMesa, recibidos, totales(usuario, List.of(sesion.getId())), reloj.instant());
     }
 
-    private static MesaPersonalResponse respuesta(SesionMesa sesion, Mesa mesa, List<Comensal> enLaMesa, Instant ahora) {
+    /** Lo pedido y lo que está en el carrito de un comensal, en pesos. */
+    private record Totales(long pedido, long carrito) {
+        static final Totales CERO = new Totales(0, 0);
+    }
+
+    private Map<Long, Totales> totales(UsuarioAutenticado usuario, List<Long> idsSesion) {
+        if (idsSesion.isEmpty()) {
+            return Map.of();
+        }
+        items.flush();
+        return items.totalesPorComensal(usuario.idNegocio(), idsSesion).stream()
+                .collect(Collectors.toMap(
+                        f -> ((Number) f[0]).longValue(),
+                        f -> new Totales(((Number) f[1]).longValue(), ((Number) f[2]).longValue())));
+    }
+
+    private static MesaPersonalResponse respuesta(
+            SesionMesa sesion,
+            Mesa mesa,
+            List<Comensal> enLaMesa,
+            List<Pedido> recibidos,
+            Map<Long, Totales> totales,
+            Instant ahora) {
+        // Pedidos que esperan al mesero: recibidos de alguien que está en la mesa sin confirmar.
+        Set<Long> sinConfirmar = enLaMesa.stream()
+                .filter(c -> !c.confirmado())
+                .map(Comensal::getId)
+                .collect(Collectors.toSet());
+        int pedidosPorConfirmar = (int) recibidos.stream().filter(p -> sinConfirmar.contains(p.getIdComensal())).count();
         return new MesaPersonalResponse(
                 sesion.getId(),
                 mesa.getNumero(),
@@ -164,8 +236,13 @@ public class MesasPersonalService {
                 sesion.getUltimaActividadEn(),
                 ReglasInactividad.revisar(sesion, ahora),
                 (int) enLaMesa.stream().filter(c -> !c.confirmado()).count(),
+                pedidosPorConfirmar,
                 enLaMesa.stream()
-                        .map(c -> new MesaPersonalResponse.Comensal(c.getId(), c.getNombre(), c.getOrden(), c.confirmado()))
+                        .map(c -> {
+                            Totales t = totales.getOrDefault(c.getId(), Totales.CERO);
+                            return new MesaPersonalResponse.Comensal(
+                                    c.getId(), c.getNombre(), c.getOrden(), c.confirmado(), t.pedido(), t.carrito());
+                        })
                         .toList());
     }
 }

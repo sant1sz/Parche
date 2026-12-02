@@ -31,6 +31,8 @@ class GetSoloLecturaTest extends IntegracionTest {
             "/api/auth/yo",
             // Una sesión abandonada se trata como terminada al leer; solo se cierra al entrar (POST).
             "/api/comensal/yo",
+            "/api/comensal/menu",
+            "/api/comensal/mesa",
             "/api/personal/mesas");
 
     @Autowired

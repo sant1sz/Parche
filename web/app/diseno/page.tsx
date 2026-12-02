@@ -24,7 +24,7 @@ const EJEMPLO_DE_TEXTO: Record<string, string> = {
   title: "Café La Ceiba",
   heading: "Calentado paisa",
   body: "Frijoles y arroz calentados, huevo frito, chorizo, arepa y quesito.",
-  label: "Enviar mi parte",
+  label: "Pedir",
   small: "$18.000, lo pidió Mateo",
 };
 

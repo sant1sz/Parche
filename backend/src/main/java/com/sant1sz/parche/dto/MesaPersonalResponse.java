@@ -9,6 +9,7 @@ import java.util.List;
  *
  * @param revisar     lleva más de 2 horas sin actividad: el mesero debería revisar si sigue ocupada
  * @param porConfirmar cuántos comensales esperan que el mesero confirme que están en la mesa
+ * @param pedidosPorConfirmar pedidos que la cocina todavía no ve porque su comensal está sin confirmar
  * @param comensales  quienes están en la mesa (sin los retirados), en orden de llegada
  */
 public record MesaPersonalResponse(
@@ -19,8 +20,14 @@ public record MesaPersonalResponse(
         Instant ultimaActividadEn,
         boolean revisar,
         int porConfirmar,
+        int pedidosPorConfirmar,
         List<Comensal> comensales) {
 
-    public record Comensal(Long id, String nombre, int orden, boolean confirmado) {
+    /**
+     * @param totalPedido  lo que ya pidió (pedidos enviados, sin cancelados), en pesos. El mesero lo ve
+     *                     antes de quitarla: si estaba confirmada, sigue en la cuenta de la mesa.
+     * @param totalCarrito lo que tiene en el carrito sin enviar, en pesos: si la quitan, se descarta
+     */
+    public record Comensal(Long id, String nombre, int orden, boolean confirmado, long totalPedido, long totalCarrito) {
     }
 }

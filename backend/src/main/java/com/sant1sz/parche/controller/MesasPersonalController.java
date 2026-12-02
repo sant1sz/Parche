@@ -3,6 +3,7 @@ package com.sant1sz.parche.controller;
 import com.sant1sz.parche.config.UsuarioAutenticado;
 import com.sant1sz.parche.dto.ConfirmarComensalesRequest;
 import com.sant1sz.parche.dto.MesaPersonalResponse;
+import com.sant1sz.parche.dto.RetirarComensalRequest;
 import com.sant1sz.parche.service.MesasPersonalService;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -42,13 +43,18 @@ public class MesasPersonalController {
         return mesas.confirmar(usuario, idSesion, solicitud.comensales());
     }
 
-    /** "No está en la mesa": su lugar deja de valer de inmediato. */
+    /**
+     * "No está en la mesa": su lugar deja de valer de inmediato. Lleva lo que vio el mesero en el aviso
+     * (pedidos, carrito y si estaba confirmada); si cambió, responde 409 (MONTO_DESACTUALIZADO) y no
+     * quita a nadie.
+     */
     @PostMapping("/sesiones/{idSesion}/comensales/{idComensal}/retirar")
     public MesaPersonalResponse retirar(
             @AuthenticationPrincipal UsuarioAutenticado usuario,
             @PathVariable Long idSesion,
-            @PathVariable Long idComensal) {
-        return mesas.retirar(usuario, idSesion, idComensal);
+            @PathVariable Long idComensal,
+            @Valid @RequestBody RetirarComensalRequest solicitud) {
+        return mesas.retirar(usuario, idSesion, idComensal, solicitud);
     }
 
     @PostMapping("/sesiones/{idSesion}/cerrar")
