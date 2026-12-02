@@ -1,0 +1,57 @@
+# Parche
+
+Parche es la plataforma para pedir desde la mesa en restaurantes y cafeterías de Medellín: cada persona del grupo pide desde su celular, la mesa ve quién pidió qué y cada uno paga su parte. La identidad nace de esa idea: **la mesa pide en parche**. Es una interfaz oscura, de alto contraste, con un naranja cálido como única acción principal y un color por comensal.
+
+Este es un primer sistema, pequeño a propósito: colores en dos temas, tipografía, espaciado y radios, sin componentes todavía. Se construyó a partir de la dirección "C · Noche de parche" elegida para el menú del cliente.
+
+## Voz y textos
+
+- Español de Colombia, tuteo y cercano, sin jerga forzada. "¿Qué pide el parche?", "Enviar mi parte", "Llamar al mesero".
+- Frases cortas y verbos de acción en los botones: "Agregar", "Ver pedido", "Pedir la cuenta".
+- Precios en pesos con punto de miles y sin decimales: `$14.000`.
+- Sin emoji en la interfaz.
+- Todo dato de ejemplo se marca como **Demo**.
+
+## Temas
+
+- **Noche** (`noche`) es el tema por defecto del menú del cliente y de la pantalla de cocina.
+- **Día** (`dia`) es para locales con luz natural o terraza, donde una pantalla oscura se lee mal. El negocio elige el tema en su panel; el cliente no tiene que hacer nada.
+- Los dos usan los mismos nombres de token. Nunca escribas un color fijo en el código: usa siempre el token.
+
+## Color
+
+- `ground` es el fondo; `surface` separa controles secundarios del fondo; `line` solo divide.
+- `ink` es el texto principal; `ink-muted` el secundario (precios en lista, descripciones). Los dos pasan 4.5:1 en ambos temas.
+- `accent` es **la única acción principal** de cada pantalla (por ejemplo, "Enviar mi parte"). Siempre lleva `on-accent` encima. No lo uses en dos botones de la misma pantalla.
+- `accent-text` es el naranja cuando va como texto sobre el fondo (el logotipo, la palabra "tú"). En Día es más oscuro para que se lea.
+- **Colores de comensal:** cada persona de la mesa tiene un color. "Tú" siempre es `accent`; el segundo, `comensal-2`; el tercero, `comensal-3`. Se usan como relleno de avatares y de las cantidades, con texto `on-accent`. Como texto de color solo en Noche. Para más de tres personas, repite la secuencia y apóyate en las iniciales: el color nunca es la única pista.
+
+## Tipografía
+
+- **Bricolage Grotesque** (Google Fonts) para el logotipo y los títulos (`display`, `title`). Pesada y con carácter: es la voz de la marca.
+- **Inter** (Google Fonts) para todo lo demás (`heading`, `body`, `label`, `small`).
+- El logotipo es la palabra `parche` en minúsculas, Bricolage Grotesque 800, color `accent-text`. Todavía no hay un logo gráfico.
+
+## Forma y espacio
+
+- Móvil primero: la pantalla de referencia mide 390 px de ancho, con margen lateral `space-5`.
+- Todo lo que se toca mide al menos 44 × 44 px.
+- `radius-md` para chips y botones pequeños, `radius-lg` para los botones grandes del pie, `radius-pill` para avatares.
+- Sin sombras ni degradados: la jerarquía sale del contraste entre `ground`, `surface` y `accent`.
+
+## Íconos
+
+- Trazo de 2 px, esquinas redondeadas, estilo Lucide (por ejemplo, `lucide-react`). Tamaño 18 a 22 px.
+- Un botón que solo tiene ícono lleva `aria-label` (por ejemplo, la campana de "Llamar al mesero").
+
+## Patrones del menú del cliente
+
+- **Encabezado:** logotipo a la izquierda; a la derecha, negocio, mesa y "Demo" en `small` `ink-muted`.
+- **Saludo:** "¿Qué pide el parche?" en `display`, con los avatares de quienes están pidiendo en la mesa.
+- **Categorías:** chips de 44 px de alto. El seleccionado tiene fondo `ink` y texto `on-ink`; los demás, fondo `surface`.
+- **Producto:** nombre en `heading`; debajo, precio y quién lo pidió en `small` `ink-muted`. A la derecha, el botón de agregar (`surface`) o la cantidad con el color de quien lo pidió.
+- **Pie:** total de la mesa en `small`; botón de ícono para llamar al mesero (`surface`) y la acción principal en `accent` con el monto de la parte propia.
+
+## Para Claude Code
+
+Mapea estos tokens a variables CSS y a la configuración de Tailwind (`colors`, `fontFamily`, `spacing`, `borderRadius`) con los mismos nombres, y cambia de tema con un atributo `data-theme="noche"` o `data-theme="dia"` en la raíz.
