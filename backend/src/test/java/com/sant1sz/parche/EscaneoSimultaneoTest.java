@@ -2,12 +2,14 @@ package com.sant1sz.parche;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.sant1sz.parche.config.ComensalActual;
 import com.sant1sz.parche.config.UsuarioAutenticado;
 import com.sant1sz.parche.config.UsuariosDemo;
 import com.sant1sz.parche.exception.ConflictoException;
 import com.sant1sz.parche.repository.UsuarioRepository;
 import com.sant1sz.parche.service.MesaService;
 import com.sant1sz.parche.service.MesasPersonalService;
+import com.sant1sz.parche.service.PedidosComensalService;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -45,6 +47,9 @@ class EscaneoSimultaneoTest extends IntegracionTest {
     @Autowired
     private UsuarioRepository usuarios;
 
+    @Autowired
+    private PedidosComensalService pedidos;
+
     private long idMesa() {
         return jdbc.queryForObject("select id from mesa where token = ?", Long.class, MESA_3);
     }
@@ -52,7 +57,10 @@ class EscaneoSimultaneoTest extends IntegracionTest {
     @AfterEach
     void borrarLoCreado() {
         long idMesa = idMesa();
-        jdbc.update("delete from comensal where id_sesion in (select id from sesion_mesa where id_mesa = ?)", idMesa);
+        String deLaMesa = "(select id from sesion_mesa where id_mesa = ?)";
+        jdbc.update("delete from item_pedido where id_sesion in " + deLaMesa, idMesa);
+        jdbc.update("delete from pedido where id_sesion in " + deLaMesa, idMesa);
+        jdbc.update("delete from comensal where id_sesion in " + deLaMesa, idMesa);
         jdbc.update("delete from sesion_mesa where id_mesa = ?", idMesa);
     }
 
@@ -120,6 +128,34 @@ class EscaneoSimultaneoTest extends IntegracionTest {
         assertThat(jdbc.queryForObject("select retirado_en is not null from comensal where id = ?", Boolean.class, idIntruso))
                 .as("la confirmación no deshace el retiro")
                 .isTrue();
+    }
+
+    @Test
+    @DisplayName("dos toques seguidos en Pedir crean un solo pedido")
+    void dobleToqueEnPedir() throws Exception {
+        MesaService.Ingreso ana = mesas.unirse(MESA_3, "Ana");
+        ComensalActual actual = mesas.autenticar(ana.token());
+        long calentado = jdbc.queryForObject("select id from producto where nombre = 'Calentado paisa'", Long.class);
+        pedidos.agregar(actual, calentado, 2, null);
+
+        List<Callable<Object>> toques = new ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            toques.add(() -> {
+                try {
+                    pedidos.pedir(actual);
+                } catch (ConflictoException e) {
+                    // El segundo toque encuentra el carrito vacío.
+                }
+                return null;
+            });
+        }
+        enParalelo(toques);
+
+        assertThat(jdbc.queryForObject("select count(*) from pedido where id_comensal = ?", Integer.class, actual.idComensal()))
+                .isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                "select count(*) from item_pedido where id_comensal = ? and id_pedido is not null", Integer.class, actual.idComensal()))
+                .isEqualTo(1);
     }
 
     private UsuarioAutenticado mesero() {
