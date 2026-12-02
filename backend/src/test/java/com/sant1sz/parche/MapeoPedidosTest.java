@@ -79,8 +79,14 @@ class MapeoPedidosTest extends IntegracionTest {
         ItemPedido item = items.save(new ItemPedido(negocio, sesion.getId(), ana.getId(), calentado, (short) 2, "Sin chorizo"));
         assertThat(item.enCarrito()).isTrue();
 
+        // Mientras el ítem está en el carrito, el dueño cambia el nombre y el precio del producto.
+        em.flush();
+        jdbc.update("update producto set nombre = 'Calentado paisa grande', precio = 21000 where id = ?",
+                calentado.getId());
+        em.refresh(calentado);
+
         Pedido pedido = pedidos.save(new Pedido(negocio, sesion.getId(), ana.getId()));
-        item.enviar(pedido.getId(), calentado.getPrecio());
+        item.enviar(pedido.getId(), calentado);
         pedido.cambiarEstado(EstadoPedido.EN_PREPARACION);
         sesion.pedirCuenta();
 
@@ -98,8 +104,11 @@ class MapeoPedidosTest extends IntegracionTest {
 
         ItemPedido itemLeido = items.findById(item.getId()).orElseThrow();
         assertThat(itemLeido.getIdPedido()).isEqualTo(pedido.getId());
-        assertThat(itemLeido.getNombreProducto()).isEqualTo(calentado.getNombre());
-        assertThat(itemLeido.subtotal()).isEqualTo(36_000);
+        assertThat(itemLeido.getNombreProducto())
+                .as("al enviar quedan el nombre y el precio de ese momento, juntos")
+                .isEqualTo("Calentado paisa grande");
+        assertThat(itemLeido.getPrecioUnitario()).isEqualTo(21_000);
+        assertThat(itemLeido.subtotal()).isEqualTo(42_000);
         assertThat(itemLeido.getNota()).isEqualTo("Sin chorizo");
 
         Pedido pedidoLeido = pedidos.findById(pedido.getId()).orElseThrow();
@@ -108,7 +117,7 @@ class MapeoPedidosTest extends IntegracionTest {
 
         Pago pagoLeido = pagos.findById(pago.getId()).orElseThrow();
         assertThat(pagoLeido.getEstado()).isEqualTo(EstadoPago.CONFIRMADO);
-        assertThat(pagoLeido.getMonto()).isEqualTo(36_000);
+        assertThat(pagoLeido.getMonto()).isEqualTo(42_000);
         assertThat(pagoLeido.getPropina()).isEqualTo(3_600);
         assertThat(pagosComensal.findById(new PagoComensal.Id(pago.getId(), ana.getId()))).isPresent();
 

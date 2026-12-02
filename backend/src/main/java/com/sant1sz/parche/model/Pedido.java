@@ -57,17 +57,32 @@ public class Pedido {
         this.creadoEn = Instant.now();
     }
 
-    /** Cambia el estado y registra cuándo. Las reglas de qué transición se permite van en el servicio. */
+    /**
+     * Cambia el estado y registra cuándo. Solo avanza: RECIBIDO → EN_PREPARACION → LISTO → ENTREGADO.
+     * Se puede cancelar mientras no esté listo. ENTREGADO y CANCELADO son finales.
+     */
     public void cambiarEstado(EstadoPedido nuevo) {
+        if (!puedePasarA(nuevo)) {
+            throw new IllegalStateException("Un pedido " + estado + " no puede pasar a " + nuevo + ".");
+        }
         Instant ahora = Instant.now();
         switch (nuevo) {
             case EN_PREPARACION -> enPreparacionEn = ahora;
             case LISTO -> listoEn = ahora;
             case ENTREGADO -> entregadoEn = ahora;
             case CANCELADO -> canceladoEn = ahora;
-            case RECIBIDO -> { }
+            case RECIBIDO -> throw new IllegalStateException("Un pedido no puede volver a RECIBIDO.");
         }
         estado = nuevo;
+    }
+
+    public boolean puedePasarA(EstadoPedido nuevo) {
+        return switch (estado) {
+            case RECIBIDO -> nuevo == EstadoPedido.EN_PREPARACION || nuevo == EstadoPedido.CANCELADO;
+            case EN_PREPARACION -> nuevo == EstadoPedido.LISTO || nuevo == EstadoPedido.CANCELADO;
+            case LISTO -> nuevo == EstadoPedido.ENTREGADO;
+            case ENTREGADO, CANCELADO -> false;
+        };
     }
 
     public Long getId() {

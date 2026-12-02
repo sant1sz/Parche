@@ -9,6 +9,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.Objects;
 
 /**
  * Pago de un comensal ({@code idComensalPagador}). Puede cubrir a uno o varios comensales de la
@@ -82,7 +83,12 @@ public class Pago {
         return pago;
     }
 
+    /** El mesero confirma el pago. No se puede confirmar dos veces: se perdería quién recibió el dinero. */
     public void confirmar(Long idUsuario) {
+        Objects.requireNonNull(idUsuario, "Falta el usuario que confirma el pago.");
+        if (estado == EstadoPago.CONFIRMADO) {
+            throw new IllegalStateException("El pago ya está confirmado.");
+        }
         estado = EstadoPago.CONFIRMADO;
         confirmadoEn = Instant.now();
         confirmadoPor = idUsuario;

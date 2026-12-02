@@ -7,14 +7,18 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.Objects;
 
 /**
  * Producto elegido por un comensal. Sin pedido ({@code idPedido == null}) está en su carrito;
- * al enviar se le asigna el pedido. Guarda el nombre y el precio del momento, en pesos.
+ * al enviar se le asigna el pedido y quedan fijos el nombre y el precio de ese momento, en pesos.
  */
 @Entity
 @Table(name = "item_pedido")
 public class ItemPedido {
+
+    public static final int CANTIDAD_MINIMA = 1;
+    public static final int CANTIDAD_MAXIMA = 50;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -60,7 +64,7 @@ public class ItemPedido {
         this.idProducto = producto.getId();
         this.nombreProducto = producto.getNombre();
         this.precioUnitario = producto.getPrecio();
-        this.cantidad = cantidad;
+        this.cantidad = validarCantidad(cantidad);
         this.nota = nota;
         this.creadoEn = Instant.now();
     }
@@ -69,20 +73,36 @@ public class ItemPedido {
         return idPedido == null;
     }
 
-    /** Pasa el ítem del carrito al pedido, con el precio vigente del producto en ese momento. */
-    public void enviar(Long idPedido, long precioVigente) {
+    /**
+     * Pasa el ítem del carrito al pedido. El nombre y el precio quedan fijos con los del producto en
+     * el momento de enviar: es lo que se cobra, aunque el menú cambie después.
+     */
+    public void enviar(Long idPedido, Producto producto) {
         if (!enCarrito()) {
             throw new IllegalStateException("El ítem ya fue enviado.");
         }
+        Objects.requireNonNull(idPedido, "Falta el pedido.");
+        if (!producto.getId().equals(idProducto)) {
+            throw new IllegalArgumentException("El producto no corresponde a este ítem.");
+        }
         this.idPedido = idPedido;
-        this.precioUnitario = precioVigente;
+        this.nombreProducto = producto.getNombre();
+        this.precioUnitario = producto.getPrecio();
     }
 
     public void cambiarCantidad(short cantidad) {
         if (!enCarrito()) {
             throw new IllegalStateException("No se puede cambiar un ítem ya enviado.");
         }
-        this.cantidad = cantidad;
+        this.cantidad = validarCantidad(cantidad);
+    }
+
+    private static short validarCantidad(short cantidad) {
+        if (cantidad < CANTIDAD_MINIMA || cantidad > CANTIDAD_MAXIMA) {
+            throw new IllegalArgumentException(
+                    "La cantidad tiene que estar entre " + CANTIDAD_MINIMA + " y " + CANTIDAD_MAXIMA + ".");
+        }
+        return cantidad;
     }
 
     public long subtotal() {

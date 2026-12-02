@@ -6,6 +6,7 @@ import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import java.io.Serializable;
+import java.util.Objects;
 
 /**
  * Comensal que cubre un pago. La base garantiza que un comensal quede cubierto por un solo pago
@@ -33,7 +34,10 @@ public class PagoComensal {
     protected PagoComensal() {
     }
 
+    /** {@code pago} ya tiene que estar guardado: su id forma parte de la llave. */
     public PagoComensal(Pago pago, Long idComensal) {
+        Objects.requireNonNull(pago.getId(), "Guarda el pago antes de indicar a quién cubre.");
+        Objects.requireNonNull(idComensal, "Falta el comensal que cubre el pago.");
         this.id = new Id(pago.getId(), idComensal);
         this.idNegocio = pago.getIdNegocio();
         this.idSesion = pago.getIdSesion();
