@@ -2,7 +2,7 @@
 
 import { CircleAlert, Eye, EyeOff } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import { ErrorApi } from "@/lib/api";
 import { destinoSeguro, ingresar } from "@/lib/sesion";
 
@@ -18,6 +18,15 @@ export function FormularioIngreso() {
   const [error, setError] = useState<string | null>(null);
   const [errores, setErrores] = useState<ErroresDeCampo>({});
 
+  useEffect(() => {
+    // Next conserva el estado de esta página cuando se navega a otra. Al dejarla, queda limpia
+    // para la próxima vez: sin contraseña y con el botón listo.
+    return () => {
+      setContrasena("");
+      setEnviando(false);
+    };
+  }, []);
+
   async function enviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
     const deCampo: ErroresDeCampo = {};
@@ -31,19 +40,20 @@ export function FormularioIngreso() {
     try {
       await ingresar(correo.trim(), contrasena);
       const siguiente = new URLSearchParams(window.location.search).get("siguiente");
-      // Next conserva el estado de esta página al salir de ella: se deja limpio para la próxima vez.
-      setContrasena("");
-      setEnviando(false);
+      // El botón sigue deshabilitado mientras carga la siguiente página (evita un segundo envío).
       router.replace(destinoSeguro(siguiente));
     } catch (e) {
       setEnviando(false);
-      if (e instanceof ErrorApi && e.errores.length > 0) {
-        const delServidor: ErroresDeCampo = {};
+      const delServidor: ErroresDeCampo = {};
+      if (e instanceof ErrorApi) {
         for (const { campo, mensaje } of e.errores) {
           if (campo === "correo" || campo === "contrasena") delServidor[campo] = mensaje;
         }
+      }
+      if (delServidor.correo || delServidor.contrasena) {
         setErrores(delServidor);
       } else {
+        // Errores sin campo conocido (o sin errores de campo): siempre hay un mensaje general.
         setError(e instanceof ErrorApi ? e.message : "Algo salió mal. Intenta de nuevo en un momento.");
       }
     }
