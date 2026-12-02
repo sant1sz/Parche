@@ -76,9 +76,12 @@ public class PedidosComensalService {
         this.reloj = reloj;
     }
 
-    /** La cocina solo ve un pedido si no está cancelado y su comensal ya fue confirmado por el mesero. */
+    /**
+     * La cocina solo ve un pedido si no está cancelado y su comensal ya fue confirmado por el mesero.
+     * Si después lo retiran, sus pedidos siguen: lo que se cocinó, se cobra (MesasPersonalService.retirar).
+     */
     public static boolean visibleParaLaCocina(Pedido pedido, Comensal comensal) {
-        return pedido.getEstado() != EstadoPedido.CANCELADO && comensal.confirmado() && !comensal.retirado();
+        return pedido.getEstado() != EstadoPedido.CANCELADO && comensal.confirmado();
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -114,6 +117,9 @@ public class PedidosComensalService {
     /** Agrega al carrito propio. Si ya hay una línea del mismo producto con la misma nota, suma la cantidad. */
     @Transactional
     public MesaComensalResponse agregar(ComensalActual actual, Long idProducto, int cantidad, String nota) {
+        // Como en pedir: con la fila de la mesa bloqueada, la sesión y el carrito que se leen son los
+        // de ahora, y este cambio no pisa un cierre de mesa ni un "Pedir" que ocurran al mismo tiempo.
+        mesas.bloquear(actual.idMesa());
         SesionMesa sesion = sesionParaPedir(actual);
         Producto producto = productoDisponible(actual, idProducto);
         String notaLimpia = limpiarNota(nota);
@@ -141,18 +147,40 @@ public class PedidosComensalService {
         return vista(actual);
     }
 
+    /**
+     * Cambia la cantidad y la nota de una línea del carrito propio. Si con la nota nueva queda igual a
+     * otra línea (mismo producto, misma nota), se juntan en una, como al agregar.
+     */
     @Transactional
     public MesaComensalResponse cambiar(ComensalActual actual, Long idItem, int cantidad, String nota) {
+        mesas.bloquear(actual.idMesa());
         SesionMesa sesion = sesionParaPedir(actual);
         ItemPedido item = itemDelCarrito(actual, idItem);
-        item.cambiarCantidad((short) cantidad);
-        item.cambiarNota(limpiarNota(nota));
+        String notaLimpia = limpiarNota(nota);
+        ItemPedido igual = items.findByIdComensalAndIdPedidoIsNullOrderByIdAsc(actual.idComensal()).stream()
+                .filter(i -> !i.getId().equals(item.getId())
+                        && i.getIdProducto().equals(item.getIdProducto())
+                        && Objects.equals(i.getNota(), notaLimpia))
+                .findFirst()
+                .orElse(null);
+        if (igual != null) {
+            int total = igual.getCantidad() + cantidad;
+            if (total > MAXIMO_CANTIDAD) {
+                throw new DatoInvalidoException("cantidad", "Puedes pedir hasta " + MAXIMO_CANTIDAD + " de un mismo producto.");
+            }
+            igual.cambiarCantidad((short) total);
+            items.delete(item);
+        } else {
+            item.cambiarCantidad((short) cantidad);
+            item.cambiarNota(notaLimpia);
+        }
         registrarActividad(sesion, reloj.instant());
         return vista(actual);
     }
 
     @Transactional
     public MesaComensalResponse quitar(ComensalActual actual, Long idItem) {
+        mesas.bloquear(actual.idMesa());
         SesionMesa sesion = sesionActiva(actual);
         items.delete(itemDelCarrito(actual, idItem));
         registrarActividad(sesion, reloj.instant());
@@ -199,9 +227,6 @@ public class PedidosComensalService {
     private MesaComensalResponse vista(ComensalActual actual) {
         items.flush();
         SesionMesa sesion = sesiones.findById(actual.idSesion()).orElseThrow(ComensalSinSesionException::mesaCerrada);
-        List<Comensal> enLaMesa = comensales.findByIdSesionOrderByOrdenAsc(sesion.getId()).stream()
-                .filter(c -> !c.retirado())
-                .toList();
         List<ItemPedido> todos = items.findByIdSesionOrderByIdAsc(sesion.getId());
         Map<Long, Producto> productosPorId = productos
                 .findAllById(todos.stream().map(ItemPedido::getIdProducto).collect(Collectors.toSet())).stream()
@@ -211,9 +236,14 @@ public class PedidosComensalService {
                 .collect(Collectors.groupingBy(ItemPedido::getIdPedido));
         Map<Long, List<Pedido>> pedidosPorComensal = pedidos.findByIdSesionOrderByCreadoEnAscIdAsc(sesion.getId()).stream()
                 .collect(Collectors.groupingBy(Pedido::getIdComensal));
+        // Quien ya no está en la mesa sigue apareciendo si pidió algo que no se canceló: se cocina y se cobra.
+        List<Comensal> enLaMesa = comensales.findByIdSesionOrderByOrdenAsc(sesion.getId()).stream()
+                .filter(c -> !c.retirado() || pedidosPorComensal.getOrDefault(c.getId(), List.of()).stream()
+                        .anyMatch(p -> p.getEstado() != EstadoPedido.CANCELADO))
+                .toList();
 
         List<MesaComensalResponse.Persona> personas = enLaMesa.stream().map(c -> {
-            List<MesaComensalResponse.Item> carrito = todos.stream()
+            List<MesaComensalResponse.Item> carrito = c.retirado() ? List.of() : todos.stream()
                     .filter(i -> i.enCarrito() && i.getIdComensal().equals(c.getId()))
                     .map(i -> itemDeCarrito(i, productosPorId.get(i.getIdProducto()), actual.idNegocio()))
                     .toList();
@@ -232,11 +262,12 @@ public class PedidosComensalService {
                     .mapToLong(MesaComensalResponse.PedidoEnviado::total)
                     .sum();
             return new MesaComensalResponse.Persona(
-                    c.getId(), c.getNombre(), c.getOrden(), c.confirmado(), carrito, enviados, suma(carrito), totalPedido);
+                    c.getId(), c.getNombre(), c.getOrden(), c.confirmado(), c.retirado(), carrito, enviados, suma(carrito),
+                    totalPedido);
         }).toList();
 
         Comensal yo = enLaMesa.stream()
-                .filter(c -> c.getId().equals(actual.idComensal()))
+                .filter(c -> c.getId().equals(actual.idComensal()) && !c.retirado())
                 .findFirst()
                 .orElseThrow(ComensalSinSesionException::yaNoEstas);
         return new MesaComensalResponse(

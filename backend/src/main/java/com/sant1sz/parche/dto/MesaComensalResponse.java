@@ -21,6 +21,7 @@ public record MesaComensalResponse(
         long totalMesa) {
 
     /**
+     * @param retirado      el mesero la quitó de la mesa; aparece solo si pidió algo que no se canceló
      * @param carrito       lo que está eligiendo; los precios son los vigentes del menú
      * @param totalCarrito  suma del carrito
      * @param totalPedido   lo que ya pidió (sin cancelados)
@@ -30,6 +31,7 @@ public record MesaComensalResponse(
             String nombre,
             int orden,
             boolean confirmado,
+            boolean retirado,
             List<Item> carrito,
             List<PedidoEnviado> pedidos,
             long totalCarrito,

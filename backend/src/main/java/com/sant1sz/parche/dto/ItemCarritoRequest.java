@@ -13,6 +13,8 @@ public record ItemCarritoRequest(
         @Min(value = 1, message = "La cantidad mínima es 1.")
         @Max(value = 50, message = "Puedes pedir hasta 50 de un mismo producto.")
         Integer cantidad,
+        // Tope de lo que se recibe, antes de limpiar los espacios. El límite real (140, ya limpia) lo
+        // aplica PedidosComensalService.limpiarNota; el mensaje es el mismo para no confundir.
         @Size(max = 300, message = "La nota puede tener hasta 140 caracteres.")
         String nota) {
 }

@@ -126,6 +126,24 @@ class PedidosComensalTest extends IntegracionTest {
         }
 
         @Test
+        @DisplayName("si al cambiar la nota una línea queda igual a otra, se juntan en una")
+        void cambiarJunta() throws Exception {
+            agregar(ana, calentado, 1, "sin chorizo");
+            long item = numero(agregar(ana, calentado, 2, null).andReturn(), "$.personas[0].carrito[1].id");
+
+            cambiar(ana, item, 2, " sin  chorizo")
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.personas[0].carrito.length()").value(1))
+                    .andExpect(jsonPath("$.personas[0].carrito[0].cantidad").value(3))
+                    .andExpect(jsonPath("$.personas[0].carrito[0].nota").value("sin chorizo"));
+
+            long otro = numero(agregar(ana, calentado, 1, null).andReturn(), "$.personas[0].carrito[1].id");
+            cambiar(ana, otro, 48, "sin chorizo")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errores[0].campo").value("cantidad"));
+        }
+
+        @Test
         @DisplayName("límites: cantidad de 1 a 50, nota de 140 caracteres y 30 líneas por persona")
         void limites() throws Exception {
             agregar(ana, calentado, 0, null).andExpect(status().isBadRequest());
@@ -261,20 +279,41 @@ class PedidosComensalTest extends IntegracionTest {
         }
 
         @Test
-        @DisplayName("si el mesero quita a alguien ya confirmado, sus pedidos no se tocan")
+        @DisplayName("si el mesero quita a alguien ya confirmado, sus pedidos siguen y cuentan en la mesa")
         void quitarConfirmadoNoCancela() throws Exception {
             Cookie mesero = sesionDemo(UsuariosDemo.CORREO_MESERO);
+            Cookie beto = unirse("Beto").getResponse().getCookie(CookiesComensal.NOMBRE);
             confirmar(mesero, idAna);
             agregar(ana, calentado, 1, null);
             pedir(ana);
+            agregar(ana, tinto, 1, null);
             retirar(mesero, idAna).andExpect(status().isOk());
 
             assertThat(jdbc.queryForList("select estado from pedido where id_comensal = ?", String.class, idAna))
                     .containsExactly("RECIBIDO");
+            mesa(beto)
+                    .andExpect(jsonPath("$.personas[0].nombre").value("Ana"))
+                    .andExpect(jsonPath("$.personas[0].retirado").value(true))
+                    .andExpect(jsonPath("$.personas[0].carrito.length()").value(0))
+                    .andExpect(jsonPath("$.personas[0].pedidos[0].enEspera").value(false))
+                    .andExpect(jsonPath("$.personas[1].retirado").value(false))
+                    .andExpect(jsonPath("$.totalMesa").value(18_000));
         }
 
         @Test
-        @DisplayName("criterio de la cocina: solo pedidos no cancelados de comensales confirmados y en la mesa")
+        @DisplayName("quien se quitó sin haber pedido nada ya no aparece en la mesa")
+        void quitarSinPedidosNoAparece() throws Exception {
+            Cookie beto = unirse("Beto").getResponse().getCookie(CookiesComensal.NOMBRE);
+            agregar(ana, calentado, 1, null);
+            retirar(sesionDemo(UsuariosDemo.CORREO_MESERO), idAna).andExpect(status().isOk());
+
+            mesa(beto)
+                    .andExpect(jsonPath("$.personas.length()").value(1))
+                    .andExpect(jsonPath("$.personas[0].nombre").value("Beto"));
+        }
+
+        @Test
+        @DisplayName("criterio de la cocina: pedidos no cancelados de comensales confirmados, aunque después los quiten")
         void visibleParaLaCocina() {
             Instant ahora = Instant.now();
             Comensal sinConfirmar = new Comensal(1L, 1L, "Ana", (short) 1, "x".repeat(64), ahora);
@@ -290,7 +329,7 @@ class PedidosComensalTest extends IntegracionTest {
             assertThat(PedidosComensalService.visibleParaLaCocina(recibido, sinConfirmar)).isFalse();
             assertThat(PedidosComensalService.visibleParaLaCocina(recibido, confirmado)).isTrue();
             assertThat(PedidosComensalService.visibleParaLaCocina(cancelado, confirmado)).isFalse();
-            assertThat(PedidosComensalService.visibleParaLaCocina(recibido, retirado)).isFalse();
+            assertThat(PedidosComensalService.visibleParaLaCocina(recibido, retirado)).isTrue();
         }
     }
 
