@@ -18,7 +18,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Perfil demo: crea el personal de Café La Ceiba (dueño, mesero y cocina) al arrancar.
+ * Perfil demo: crea el personal de Café La Ceiba (dueño, mesero y cocina) al arrancar. Las personas
+ * son ficticias, como todo el negocio demo.
  *
  * <p>No va en SQL para que ninguna contraseña ni hash quede en el repositorio: la contraseña sale de
  * DEMO_CONTRASENA_PERSONAL y es la misma para los tres. Sin ella (o si es corta) no se crea ninguno.
@@ -41,9 +42,9 @@ public class UsuariosDemo implements ApplicationRunner {
     }
 
     private static final List<Persona> PERSONAL = List.of(
-            new Persona(CORREO_DUENO, "Dueño de La Ceiba", Rol.DUENO),
-            new Persona(CORREO_MESERO, "Mesero de La Ceiba", Rol.MESERO),
-            new Persona(CORREO_COCINA, "Cocina de La Ceiba", Rol.COCINA));
+            new Persona(CORREO_DUENO, "Laura Restrepo", Rol.DUENO),
+            new Persona(CORREO_MESERO, "Andrés Gómez", Rol.MESERO),
+            new Persona(CORREO_COCINA, "Camila Arango", Rol.COCINA));
 
     private final NegocioRepository negocios;
     private final UsuarioRepository usuarios;
@@ -84,6 +85,8 @@ public class UsuariosDemo implements ApplicationRunner {
                         if (!encoder.matches(contrasena, existente.getHashContrasena())) {
                             existente.cambiarHashContrasena(encoder.encode(contrasena));
                         }
+                        existente.cambiarNombre(persona.nombre());
+                        existente.cambiarRol(persona.rol());
                     },
                     () -> usuarios.save(new Usuario(
                             negocio.get(), persona.nombre(), persona.correo(), encoder.encode(contrasena), persona.rol())));
