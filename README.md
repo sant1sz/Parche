@@ -6,12 +6,12 @@ Plataforma web para restaurantes y cafeterías de Medellín: pedido a la mesa po
 
 ## Estado
 
-El proyecto se construye por fases. Fase actual: **0. Base** (v0.1).
+El proyecto se construye por fases. Fase actual: **1. Pedido a la mesa (MVP)**. La fase 0 cerró con la etiqueta `v0.1`.
 
 | Fase | Qué incluye | Versión |
 | --- | --- | --- |
-| **0. Base** | Monorepo, backend y web compilando, PostgreSQL con Flyway, menú de Café La Ceiba, CI | v0.1 |
-| 1. Pedido a la mesa (MVP) | Menú por QR, carrito por persona, cocina en tiempo real, llamar al mesero, cuenta dividida con QR de Bre-B, login del personal | v0.2 |
+| 0. Base | Monorepo, backend y web compilando, PostgreSQL con Flyway, menú de Café La Ceiba, CI | v0.1 |
+| **1. Pedido a la mesa (MVP)** | Menú por QR, carrito por persona, cocina en tiempo real, llamar al mesero, cuenta dividida con QR de Bre-B, login del personal | v0.2 |
 | 2. Panel del dueño | CRUD de menú, mesas, QR imprimibles en PDF, usuarios y roles | v0.3 |
 | 3. Clientes y reactivación | Registro por código de WhatsApp, consentimiento, regla de 21 días, mensajes | v0.4 |
 | 4. Reportes e IA | Historial simulado, panel de ventas, reporte semanal, preguntas a los datos | v0.5 |
@@ -23,7 +23,7 @@ El proyecto se construye por fases. Fase actual: **0. Base** (v0.1).
 | --- | --- |
 | Backend | Java 21, Spring Boot 4.2 (Web MVC, Data JPA, Validation), Maven |
 | Base de datos | PostgreSQL 18; el esquema se maneja solo con migraciones de Flyway (`ddl-auto=validate`) |
-| Web | Next.js 16 con TypeScript, App Router y Tailwind CSS 4 |
+| Web | Next.js 16 con TypeScript, App Router, Tailwind CSS 4 e íconos de Lucide |
 | Pruebas | JUnit 5 y Testcontainers con PostgreSQL real |
 | CI | GitHub Actions |
 | Local | PostgreSQL con Docker Compose |
@@ -40,6 +40,7 @@ parche/
 │       └── resources/db/
 │           ├── migration/   esquema: V1__esquema_inicial.sql, ...
 │           └── demo/        datos simulados: R__demo_cafe_la_ceiba.sql (solo perfil demo)
+├── docs/diseno/             sistema de diseño: reglas y tokens (fuente de verdad visual)
 ├── web/                     Next.js
 ├── docker-compose.yml       PostgreSQL local
 ├── .github/workflows/ci.yml
@@ -98,7 +99,20 @@ npm install
 npm run dev
 ```
 
-La web queda en `http://localhost:3000`.
+La web queda en `http://localhost:3000`. El sistema de diseño se ve en `http://localhost:3000/diseno`.
+
+## Diseño
+
+La identidad visual vive en [`docs/diseno/`](docs/diseno/): [`sistema-de-diseno.md`](docs/diseno/sistema-de-diseno.md) tiene las reglas (voz, temas, color, tipografía, patrones) y [`tokens.json`](docs/diseno/tokens.json), los valores.
+
+- La web no escribe colores, fuentes ni radios a mano. `npm run tokens` genera `web/app/tokens.css` y `web/lib/tokens.ts` desde `tokens.json`; corre solo antes de `npm run dev` y `npm run build`, y el CI falla si los archivos generados no coinciden.
+- Hay dos temas con los mismos nombres de token: **Noche** (por defecto) y **Día**. Se eligen con `data-theme="noche"` o `data-theme="dia"`.
+- En Tailwind los tokens se usan con su nombre: `bg-ground`, `text-ink-muted`, `bg-accent text-on-accent`, `rounded-lg`, `text-display`, `text-small`. La paleta, las fuentes, los radios y las sombras por defecto de Tailwind están desactivados, así que una clase como `bg-red-500` no genera nada.
+- `npm run lint` rechaza en los `.tsx` los colores fijos (hex, `rgb()`, `oklch()`...), las clases con valores arbitrarios de color, fuente o radio (`bg-[#fff]`, `text-[13px]`, `rounded-[10px]`...) y los `style` con esas propiedades si no usan `var(--token)`.
+- El espaciado usa la escala de Tailwind, que coincide con los tokens: `space-5` (20 px) es `p-5`.
+- La página [`/diseno`](web/app/diseno/page.tsx) muestra el menú en los dos temas, cada color con su contraste, la escala tipográfica, los espacios y los radios.
+
+Para cambiar un color, edita `tokens.json` (y el documento si cambia una regla) y corre `npm run tokens` dentro de `web/`.
 
 ## API
 
@@ -194,7 +208,7 @@ npm run build
 
 ## CI
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) corre en cada pull request y en cada push a `main`, con dos jobs: el backend (`./mvnw verify`, con Testcontainers) y la web (`npm ci`, lint y build).
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) corre en cada pull request y en cada push a `main`, con dos jobs: el backend (`./mvnw verify`, con Testcontainers) y la web (`npm ci`, verificación de tokens, lint y build).
 
 ## Licencia
 

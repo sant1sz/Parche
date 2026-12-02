@@ -62,6 +62,10 @@ jobs:
       - name: Instalar dependencias
         run: npm ci
 
+      # app/tokens.css y lib/tokens.ts se generan desde docs/diseno/tokens.json: deben estar al día.
+      - name: Verificar tokens de diseño
+        run: npm run tokens:check
+
       - name: Lint
         run: npm run lint
 

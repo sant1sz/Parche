@@ -80,7 +80,14 @@ El usuario trabaja en Windows con VS Code. Da los comandos para PowerShell cuand
 - La pantalla de cocina se usa en una tablet horizontal y se lee a distancia: letra grande y estados con color.
 - Usar el skill **frontend-design** para cualquier pantalla nueva o rediseño. Nada de plantillas genéricas.
 - Accesibilidad básica: contraste suficiente, botones de al menos 44 px, textos alternativos.
-- La identidad visual (colores, tipografía, logo) se define al inicio de la fase 1. Mientras tanto, interfaz neutra y limpia.
+- La identidad visual ya está definida: ver la sección **Diseño**.
+
+## Diseño
+
+- La fuente de verdad visual es `docs/diseno/`: `sistema-de-diseno.md` (reglas, voz, temas y patrones) y `tokens.json` (valores). Léelos antes de diseñar o cambiar cualquier pantalla.
+- Ninguna pantalla usa colores, fuentes ni radios fuera de esos tokens. Nada de valores fijos (`#hex`, `rgb()`, `font-family`, `rounded-[...]`) ni de la paleta por defecto de Tailwind: solo los tokens, a través de sus variables CSS o sus clases de Tailwind.
+- Hay dos temas con los mismos nombres de token: `noche` (por defecto) y `dia`. Se cambia con `data-theme` en la raíz.
+- Si una pantalla necesita algo que los tokens no cubren, se agrega primero en `docs/diseno/` y luego se usa; nunca al revés.
 
 ## Datos de ejemplo
 
