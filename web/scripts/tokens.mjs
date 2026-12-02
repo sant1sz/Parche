@@ -16,6 +16,18 @@ const origen = resolve(web, "../docs/diseno/tokens.json");
 const destinoCss = resolve(web, "app/tokens.css");
 const destinoTs = resolve(web, "lib/tokens.ts");
 
+const verificar = process.argv.includes("--check");
+
+// Si solo se recibe la carpeta web/ (por ejemplo, un build de Docker con contexto web/), no hay
+// tokens.json, pero los archivos generados ya están en el repositorio: se usan tal cual.
+if (!existsSync(origen)) {
+  if (!verificar && existsSync(destinoCss) && existsSync(destinoTs)) {
+    console.warn("tokens: no se encontró docs/diseno/tokens.json; se usan los archivos generados que ya existen.");
+    process.exit(0);
+  }
+  fallar(`No se encontró ${relative(web, origen)}.`);
+}
+
 const tokens = JSON.parse(readFileSync(origen, "utf8"));
 const TEMA_POR_DEFECTO = "noche";
 const ESQUEMA = { noche: "dark", dia: "light" };
@@ -161,7 +173,7 @@ const archivos = [
   [destinoTs, ts],
 ];
 
-if (process.argv.includes("--check")) {
+if (verificar) {
   const desactualizados = archivos.filter(
     ([ruta, contenido]) => !existsSync(ruta) || readFileSync(ruta, "utf8") !== contenido,
   );
