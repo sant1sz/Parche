@@ -307,9 +307,11 @@ function Categorias({
   const id = useId();
 
   // Al tocar un chip, ese queda activo mientras dura el scroll animado (si no, una sección corta del
-  // final cedería el chip a la última). Se suelta cuando el scroll se detiene.
-  const porChip = useRef<number | null>(null);
+  // final cedería el chip a la última). Se suelta cuando el scroll se detiene. "destino" es hasta dónde
+  // lleva ese chip (limitado al final de la página): si la página quedó ahí, el chip tocado se mantiene.
+  const porChip = useRef<{ destino: number } | null>(null);
   const soltar = useRef<number | undefined>(undefined);
+  const liberar = useRef<() => void>(() => (porChip.current = null));
 
   // El chip seleccionado sigue a la sección que se está leyendo (lib/seccion-activa.ts): la última
   // que cruzó la línea bajo los chips y, al llegar al final de la página, la última del menú.
@@ -325,6 +327,7 @@ function Categorias({
         tops: secciones.map((s) => s.getBoundingClientRect().top),
         alto: window.innerHeight,
         restante: raiz.scrollHeight - window.innerHeight - window.scrollY,
+        maximo: raiz.scrollHeight - window.innerHeight,
         linea: chips.bottom + 32,
       });
       setActiva(Number(secciones[indice].getAttribute("data-categoria")));
@@ -332,12 +335,19 @@ function Categorias({
     const alMover = () => {
       if (porChip.current !== null) {
         window.clearTimeout(soltar.current);
-        soltar.current = window.setTimeout(() => (porChip.current = null), 150);
+        soltar.current = window.setTimeout(liberar.current, 150);
         return;
       }
       if (!cuadro) cuadro = window.requestAnimationFrame(calcular);
     };
-    calcular();
+    // Al soltar el chip tocado: si la página quedó donde la llevó el chip, se mantiene (aunque sea una
+    // sección corta del final). Si la persona siguió desplazándose, el chip es el de lo que se ve.
+    liberar.current = () => {
+      const llego = porChip.current !== null && Math.abs(window.scrollY - porChip.current.destino) <= 2;
+      porChip.current = null;
+      if (!llego && !cuadro) cuadro = window.requestAnimationFrame(calcular);
+    };
+    if (porChip.current === null) calcular();
     window.addEventListener("scroll", alMover, { passive: true });
     window.addEventListener("resize", alMover);
     return () => {
@@ -346,7 +356,9 @@ function Categorias({
       window.cancelAnimationFrame(cuadro);
       window.clearTimeout(soltar.current);
     };
-  }, [menu, id]);
+    // Sin "menu": se refresca cada 10 s con un objeto nuevo, y volver a correr esto recalcularía el chip
+    // en medio del scroll de un chip tocado. Las secciones se buscan en la página en cada cálculo.
+  }, [id]);
 
   // El chip activo siempre a la vista dentro de la fila, con el mismo margen lateral que los
   // productos. Sin scrollIntoView: alinea el chip contra el borde (ignora el padding de la fila) y en
@@ -378,12 +390,17 @@ function Categorias({
                 data-chip={c.id}
                 aria-current={c.id === activa ? "true" : undefined}
                 onClick={() => {
+                  const seccion = document.getElementById(`${id}-${c.id}`);
+                  if (!seccion) return;
                   setActiva(c.id);
-                  porChip.current = c.id;
+                  const margen = parseFloat(getComputedStyle(seccion).scrollMarginTop) || 0;
+                  const maximo = document.documentElement.scrollHeight - window.innerHeight;
+                  const destino = seccion.getBoundingClientRect().top + window.scrollY - margen;
+                  porChip.current = { destino: Math.round(Math.min(Math.max(0, destino), maximo)) };
                   // Si no hay a dónde desplazarse (ya está ahí), no llega ningún scroll que lo suelte.
                   window.clearTimeout(soltar.current);
-                  soltar.current = window.setTimeout(() => (porChip.current = null), 600);
-                  document.getElementById(`${id}-${c.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  soltar.current = window.setTimeout(() => liberar.current(), 600);
+                  seccion.scrollIntoView({ behavior: "smooth", block: "start" });
                 }}
                 className={`h-11 whitespace-nowrap rounded-md px-4 text-label ${
                   c.id === activa ? "bg-ink text-on-ink" : "bg-surface text-ink"
