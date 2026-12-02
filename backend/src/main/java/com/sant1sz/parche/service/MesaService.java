@@ -17,6 +17,7 @@ import com.sant1sz.parche.repository.MesaRepository;
 import com.sant1sz.parche.repository.SesionMesaRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,6 +35,7 @@ public class MesaService {
     /** Personas sin confirmar a la vez: con una foto del QR no se puede llenar la mesa. */
     public static final int MAXIMO_POR_CONFIRMAR = 10;
     private static final String MESA_NO_ENCONTRADA = "No encontramos esta mesa. Pide ayuda al personal del lugar.";
+    private static final Locale ESPANOL = Locale.forLanguageTag("es-CO");
 
     private final MesaRepository mesas;
     private final SesionMesaRepository sesiones;
@@ -182,6 +184,37 @@ public class MesaService {
             throw new DatoInvalidoException(
                     "nombre", "Tu nombre puede tener hasta " + Comensal.LONGITUD_MAXIMA_NOMBRE + " caracteres.");
         }
-        return limpio;
+        return conMayusculaInicial(limpio);
+    }
+
+    /**
+     * Cada palabra escrita toda en minúscula pasa a empezar con mayúscula ("maría josé" → "María José",
+     * "ana-maría" → "Ana-María"), respetando tildes y la ñ. Una palabra que ya trae alguna mayúscula
+     * queda como está ("DJ", "McDonald"): fue a propósito.
+     */
+    static String conMayusculaInicial(String nombre) {
+        StringBuilder resultado = new StringBuilder(nombre.length());
+        String[] palabras = nombre.split(" ", -1);
+        for (int i = 0; i < palabras.length; i++) {
+            if (i > 0) {
+                resultado.append(' ');
+            }
+            String[] partes = palabras[i].split("-", -1);
+            for (int j = 0; j < partes.length; j++) {
+                if (j > 0) {
+                    resultado.append('-');
+                }
+                resultado.append(mayusculaInicialSiTodoEnMinuscula(partes[j]));
+            }
+        }
+        return resultado.toString();
+    }
+
+    private static String mayusculaInicialSiTodoEnMinuscula(String parte) {
+        if (parte.isEmpty() || !parte.equals(parte.toLowerCase(ESPANOL))) {
+            return parte;
+        }
+        int primera = parte.codePointAt(0);
+        return new String(Character.toChars(Character.toTitleCase(primera))) + parte.substring(Character.charCount(primera));
     }
 }

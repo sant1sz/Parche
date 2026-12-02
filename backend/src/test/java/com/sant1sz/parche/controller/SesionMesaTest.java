@@ -82,9 +82,11 @@ class SesionMesaTest extends IntegracionTest {
         }
 
         @Test
-        @DisplayName("el nombre se limpia de espacios y se valida")
+        @DisplayName("el nombre se limpia de espacios, empieza con mayúscula si vino en minúscula y se valida")
         void nombre() throws Exception {
             unirse(MESA_1, "  Ana    María  ").andExpect(jsonPath("$.yo.nombre").value("Ana María"));
+            unirse(MESA_1, "maría josé").andExpect(jsonPath("$.yo.nombre").value("María José"));
+            unirse(MESA_1, "DJ").andExpect(jsonPath("$.yo.nombre").value("DJ"));
             // El límite de 40 se mide ya limpio: con espacios alrededor sigue siendo válido.
             unirse(MESA_1, "Beto" + " ".repeat(40)).andExpect(status().isOk()).andExpect(jsonPath("$.yo.nombre").value("Beto"));
             for (String invalido : List.of("", "   ", "　　", "x".repeat(41))) {
