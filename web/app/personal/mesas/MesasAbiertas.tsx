@@ -2,7 +2,7 @@
 
 import { ArrowLeft, CircleAlert, Clock } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Avatar, colorFijo } from "@/components/Avatar";
 import { Logotipo } from "@/components/Logotipo";
 import { ErrorApi } from "@/lib/api";
@@ -23,39 +23,51 @@ type Estado =
   | { tipo: "cargando" }
   | { tipo: "sinPermiso" }
   | { tipo: "error"; mensaje: string }
-  | { tipo: "listo"; usuario: UsuarioSesion; mesas: MesaPersonal[] };
+  | { tipo: "listo"; usuario: UsuarioSesion; mesas: MesaPersonal[]; sinActualizar: boolean };
 
 /** Mesas abiertas del negocio para meseros y dueños: confirmar comensales, quitar a quien no está y cerrar. */
 export function MesasAbiertas() {
   const [estado, setEstado] = useState<Estado>({ tipo: "cargando" });
+  // Sube con cada acción del mesero: una consulta que empezó antes no debe pisar su resultado.
+  const version = useRef(0);
 
   const cargar = useCallback(async () => {
+    const inicio = version.current;
     try {
       const [usuario, mesas] = await Promise.all([usuarioActual(), mesasAbiertas()]);
-      setEstado({ tipo: "listo", usuario, mesas });
+      if (version.current !== inicio) return;
+      setEstado({ tipo: "listo", usuario, mesas, sinActualizar: false });
     } catch (e) {
       if (e instanceof ErrorApi && e.status === 401) {
         window.location.replace(`${RUTA_INGRESO}?siguiente=/personal/mesas`);
       } else if (e instanceof ErrorApi && e.status === 403) {
         setEstado({ tipo: "sinPermiso" });
       } else {
-        setEstado({ tipo: "error", mensaje: e instanceof ErrorApi ? e.message : "No pudimos cargar las mesas." });
+        // Si ya había una lista, se conserva y se avisa; si no, se muestra el error.
+        setEstado((anterior) =>
+          anterior.tipo === "listo"
+            ? { ...anterior, sinActualizar: true }
+            : { tipo: "error", mensaje: e instanceof ErrorApi ? e.message : "No pudimos cargar las mesas." },
+        );
       }
     }
   }, []);
 
   useEffect(() => {
     // Carga inicial y actualización cada 15 s (el tiempo real llega en el bloque 6).
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void cargar();
     const intervalo = window.setInterval(() => void cargar(), CADA);
     return () => window.clearInterval(intervalo);
   }, [cargar]);
 
-  const reemplazar = (mesa: MesaPersonal) =>
+  const reemplazar = (mesa: MesaPersonal) => {
+    version.current += 1;
     setEstado((e) => (e.tipo === "listo" ? { ...e, mesas: e.mesas.map((m) => (m.idSesion === mesa.idSesion ? mesa : m)) } : e));
-  const quitar = (idSesion: number) =>
+  };
+  const quitar = (idSesion: number) => {
+    version.current += 1;
     setEstado((e) => (e.tipo === "listo" ? { ...e, mesas: e.mesas.filter((m) => m.idSesion !== idSesion) } : e));
+  };
 
   if (estado.tipo === "cargando") {
     return (
@@ -101,6 +113,13 @@ export function MesasAbiertas() {
           <h1 className="text-title">Mesas abiertas</h1>
           <p className="text-small text-ink-muted">Se actualiza sola cada 15 segundos.</p>
         </div>
+
+        {estado.sinActualizar && (
+          <p role="status" className="flex items-start gap-3 text-body text-danger">
+            <CircleAlert size={20} strokeWidth={2} aria-hidden="true" className="mt-0.5 shrink-0" />
+            No pudimos actualizar la lista. Lo intentamos de nuevo en unos segundos.
+          </p>
+        )}
 
         {mesas.length === 0 ? (
           <p className="max-w-md text-body text-ink-muted">

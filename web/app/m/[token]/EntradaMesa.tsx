@@ -4,11 +4,13 @@ import { CircleAlert, Clock, ReceiptText } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Avatar, colorRelativo } from "@/components/Avatar";
 import { Logotipo } from "@/components/Logotipo";
-import { ErrorApi } from "@/lib/api";
+import { ErrorApi, SIN_CONEXION } from "@/lib/api";
+import { mensajeMesaNoDisponible } from "@/lib/mesa-errores";
 import { miMesa, obtenerMesa, salirDeLaMesa, unirseALaMesa, type Mesa, type SesionComensal } from "@/lib/mesa";
 
 type Estado =
   | { tipo: "cargando" }
+  | { tipo: "sinConexion"; mensaje: string }
   | { tipo: "noEncontrada"; mensaje: string }
   | { tipo: "nombre"; mesa: Mesa }
   | { tipo: "dentro"; sesion: SesionComensal }
@@ -26,7 +28,8 @@ export function EntradaMesa({ token }: { token: string }) {
     try {
       mesa = await obtenerMesa(token);
     } catch (e) {
-      setEstado({ tipo: "noEncontrada", mensaje: mensajeDe(e, "No encontramos esta mesa. Pide ayuda al personal del lugar.") });
+      const mensaje = mensajeMesaNoDisponible(e);
+      setEstado(mensaje === SIN_CONEXION ? { tipo: "sinConexion", mensaje } : { tipo: "noEncontrada", mensaje });
       return;
     }
     mesaRef.current = mesa;
@@ -34,8 +37,14 @@ export function EntradaMesa({ token }: { token: string }) {
       const sesion = await miMesa();
       // La cookie es de este navegador: sirve solo si es de esta misma mesa.
       setEstado(sesion.mesa.id === mesa.id ? { tipo: "dentro", sesion } : { tipo: "nombre", mesa });
-    } catch {
-      setEstado({ tipo: "nombre", mesa });
+    } catch (e) {
+      // Solo sin un lugar válido (401) se pide el nombre. Con otro error (por ejemplo, sin conexión)
+      // pedirlo de nuevo crearía un segundo comensal para la misma persona.
+      if (e instanceof ErrorApi && e.status === 401) {
+        setEstado({ tipo: "nombre", mesa });
+      } else {
+        setEstado({ tipo: "sinConexion", mensaje: mensajeDe(e, SIN_CONEXION) });
+      }
     }
   }, [token]);
 
@@ -75,6 +84,26 @@ export function EntradaMesa({ token }: { token: string }) {
             Cargando…
           </p>
         </main>
+      );
+    case "sinConexion":
+      return (
+        <Pantalla>
+          <Logotipo />
+          <p role="alert" className="flex items-start gap-3 text-body text-danger">
+            <CircleAlert size={20} strokeWidth={2} aria-hidden="true" className="mt-0.5 shrink-0" />
+            {estado.mensaje}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setEstado({ tipo: "cargando" });
+              void cargar();
+            }}
+            className="h-14 w-full rounded-lg bg-surface px-4 text-label text-ink"
+          >
+            Reintentar
+          </button>
+        </Pantalla>
       );
     case "noEncontrada":
       return (
