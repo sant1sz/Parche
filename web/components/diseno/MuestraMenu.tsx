@@ -4,7 +4,8 @@ import { formatearPesos } from "@/lib/formato";
 
 // Maqueta estática del menú del cliente para la página /diseno. Usa los patrones de
 // docs/diseno/sistema-de-diseno.md con datos simulados de Café La Ceiba. No es la pantalla real:
-// es inerte (sus botones no se pueden enfocar ni activar).
+// sus botones están deshabilitados. La fila de categorías sí se desplaza con el dedo, la rueda o
+// el teclado (recibe foco y se mueve con las flechas).
 
 type Comensal = { nombre: string; inicial: string; relleno: string };
 
@@ -31,7 +32,7 @@ const miParte = PRODUCTOS.reduce(
 
 export function MuestraMenu() {
   return (
-    <div inert className="mx-auto flex w-full max-w-[390px] flex-col gap-6 bg-ground px-5 py-6 text-ink">
+    <div className="mx-auto flex w-full max-w-[390px] flex-col gap-6 bg-ground px-5 py-6 text-ink">
       <header className="flex items-start justify-between gap-3">
         <Logotipo />
         <div className="flex flex-col items-end gap-1 text-right text-small text-ink-muted">
@@ -56,12 +57,13 @@ export function MuestraMenu() {
         </ul>
       </section>
 
-      <nav aria-label="Categorías" className="-mx-5 overflow-x-auto px-5">
+      <nav aria-label="Categorías" tabIndex={0} className="sin-barra -mx-5 overflow-x-auto px-5">
         <ul className="flex gap-2">
           {CATEGORIAS.map((nombre, i) => (
             <li key={nombre}>
               <button
                 type="button"
+                disabled
                 aria-pressed={i === 0}
                 className={`h-11 whitespace-nowrap rounded-md px-4 text-label ${
                   i === 0 ? "bg-ink text-on-ink" : "bg-surface text-ink"
@@ -103,6 +105,7 @@ export function MuestraMenu() {
             ) : (
               <button
                 type="button"
+                disabled
                 aria-label={`Agregar ${p.nombre}`}
                 className="flex size-11 shrink-0 items-center justify-center rounded-md bg-surface text-ink"
               >
@@ -118,6 +121,7 @@ export function MuestraMenu() {
         <div className="flex gap-3">
           <button
             type="button"
+            disabled
             aria-label="Llamar al mesero"
             className="flex size-14 shrink-0 items-center justify-center rounded-lg bg-surface text-ink"
           >
@@ -125,6 +129,7 @@ export function MuestraMenu() {
           </button>
           <button
             type="button"
+            disabled
             className="flex h-14 flex-1 items-center justify-between rounded-lg bg-accent px-4 text-label text-on-accent"
           >
             <span>Enviar mi parte</span>

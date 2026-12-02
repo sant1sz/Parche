@@ -37,3 +37,13 @@
     }
   }
 }
+
+/* Oculta la barra de desplazamiento sin quitar el desplazamiento (dedo, rueda o teclado).
+   Para filas horizontales como los chips de categoría. */
+@utility sin-barra {
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
