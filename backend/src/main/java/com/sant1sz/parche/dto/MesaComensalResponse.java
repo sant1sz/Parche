@@ -1,0 +1,49 @@
+package com.sant1sz.parche.dto;
+
+import com.sant1sz.parche.model.EstadoPedido;
+import com.sant1sz.parche.model.EstadoSesion;
+import java.time.Instant;
+import java.util.List;
+
+/**
+ * Lo que pide la mesa, visto por uno de sus comensales: cada persona con lo que está eligiendo
+ * (carrito) y lo que ya pidió (pedidos con su estado). Montos en pesos colombianos.
+ *
+ * @param idYo      el comensal que pregunta
+ * @param totalMesa lo ya pedido por todos (sin cancelados); los carritos no cuentan
+ */
+public record MesaComensalResponse(
+        Long idSesion,
+        EstadoSesion estado,
+        Long idYo,
+        boolean yoConfirmado,
+        List<Persona> personas,
+        long totalMesa) {
+
+    /**
+     * @param carrito       lo que está eligiendo; los precios son los vigentes del menú
+     * @param totalCarrito  suma del carrito
+     * @param totalPedido   lo que ya pidió (sin cancelados)
+     */
+    public record Persona(
+            Long id,
+            String nombre,
+            int orden,
+            boolean confirmado,
+            List<Item> carrito,
+            List<PedidoEnviado> pedidos,
+            long totalCarrito,
+            long totalPedido) {
+    }
+
+    /**
+     * @param enEspera la cocina todavía no lo ve: espera a que el mesero confirme a quien lo pidió
+     */
+    public record PedidoEnviado(Long id, EstadoPedido estado, boolean enEspera, Instant creadoEn, List<Item> items, long total) {
+    }
+
+    /** @param disponible solo cuenta en el carrito: si el producto se agotó después de elegirlo */
+    public record Item(
+            Long id, Long idProducto, String nombre, long precioUnitario, int cantidad, String nota, long subtotal, boolean disponible) {
+    }
+}

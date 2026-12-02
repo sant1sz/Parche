@@ -5,11 +5,14 @@ import com.sant1sz.parche.dto.MesaPersonalResponse;
 import com.sant1sz.parche.exception.ConflictoException;
 import com.sant1sz.parche.exception.RecursoNoEncontradoException;
 import com.sant1sz.parche.model.Comensal;
+import com.sant1sz.parche.model.EstadoPedido;
+import com.sant1sz.parche.model.Pedido;
 import com.sant1sz.parche.model.EstadoSesion;
 import com.sant1sz.parche.model.Mesa;
 import com.sant1sz.parche.model.SesionMesa;
 import com.sant1sz.parche.repository.ComensalRepository;
 import com.sant1sz.parche.repository.MesaRepository;
+import com.sant1sz.parche.repository.PedidoRepository;
 import com.sant1sz.parche.repository.SesionMesaRepository;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
@@ -17,6 +20,7 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -36,6 +40,7 @@ public class MesasPersonalService {
     private final SesionMesaRepository sesiones;
     private final ComensalRepository comensales;
     private final MesaRepository mesas;
+    private final PedidoRepository pedidos;
     private final EntityManager em;
     private final Clock reloj;
 
@@ -43,11 +48,13 @@ public class MesasPersonalService {
             SesionMesaRepository sesiones,
             ComensalRepository comensales,
             MesaRepository mesas,
+            PedidoRepository pedidos,
             EntityManager em,
             Clock reloj) {
         this.sesiones = sesiones;
         this.comensales = comensales;
         this.mesas = mesas;
+        this.pedidos = pedidos;
         this.em = em;
         this.reloj = reloj;
     }
@@ -74,8 +81,17 @@ public class MesasPersonalService {
         Map<Long, Mesa> mesasPorId = mesas.findAllById(activas.stream().map(SesionMesa::getIdMesa).toList())
                 .stream()
                 .collect(Collectors.toMap(Mesa::getId, Function.identity()));
+        Map<Long, List<Pedido>> recibidosPorSesion = pedidos
+                .findByIdSesionInAndEstado(activas.stream().map(SesionMesa::getId).toList(), EstadoPedido.RECIBIDO)
+                .stream()
+                .collect(Collectors.groupingBy(Pedido::getIdSesion));
         return activas.stream()
-                .map(s -> respuesta(s, mesasPorId.get(s.getIdMesa()), porSesion.getOrDefault(s.getId(), List.of()), ahora))
+                .map(s -> respuesta(
+                        s,
+                        mesasPorId.get(s.getIdMesa()),
+                        porSesion.getOrDefault(s.getId(), List.of()),
+                        recibidosPorSesion.getOrDefault(s.getId(), List.of()),
+                        ahora))
                 .toList();
     }
 
@@ -113,6 +129,12 @@ public class MesasPersonalService {
                 .filter(c -> c.getIdSesion().equals(sesion.getId()))
                 .orElseThrow(() -> new RecursoNoEncontradoException("Esa persona no está en esta mesa."));
         Instant ahora = reloj.instant();
+        // Sus pedidos que la cocina nunca vio (estaba sin confirmar) se cancelan. Los de alguien ya
+        // confirmado no se tocan: lo que se cocinó, se cobra.
+        if (!comensal.confirmado()) {
+            pedidos.findByIdComensalAndEstado(comensal.getId(), EstadoPedido.RECIBIDO)
+                    .forEach(p -> p.cambiarEstado(EstadoPedido.CANCELADO, ahora));
+        }
         comensal.retirar(usuario.id(), ahora);
         sesion.registrarActividad(ahora);
         return respuesta(usuario, sesion);
@@ -152,10 +174,18 @@ public class MesasPersonalService {
                 .filter(c -> !c.retirado())
                 .toList();
         Mesa mesa = mesas.findById(sesion.getIdMesa()).orElseThrow();
-        return respuesta(sesion, mesa, enLaMesa, reloj.instant());
+        List<Pedido> recibidos = pedidos.findByIdSesionInAndEstado(List.of(sesion.getId()), EstadoPedido.RECIBIDO);
+        return respuesta(sesion, mesa, enLaMesa, recibidos, reloj.instant());
     }
 
-    private static MesaPersonalResponse respuesta(SesionMesa sesion, Mesa mesa, List<Comensal> enLaMesa, Instant ahora) {
+    private static MesaPersonalResponse respuesta(
+            SesionMesa sesion, Mesa mesa, List<Comensal> enLaMesa, List<Pedido> recibidos, Instant ahora) {
+        // Pedidos que esperan al mesero: recibidos de alguien que está en la mesa sin confirmar.
+        Set<Long> sinConfirmar = enLaMesa.stream()
+                .filter(c -> !c.confirmado())
+                .map(Comensal::getId)
+                .collect(Collectors.toSet());
+        int pedidosPorConfirmar = (int) recibidos.stream().filter(p -> sinConfirmar.contains(p.getIdComensal())).count();
         return new MesaPersonalResponse(
                 sesion.getId(),
                 mesa.getNumero(),
@@ -164,6 +194,7 @@ public class MesasPersonalService {
                 sesion.getUltimaActividadEn(),
                 ReglasInactividad.revisar(sesion, ahora),
                 (int) enLaMesa.stream().filter(c -> !c.confirmado()).count(),
+                pedidosPorConfirmar,
                 enLaMesa.stream()
                         .map(c -> new MesaPersonalResponse.Comensal(c.getId(), c.getNombre(), c.getOrden(), c.confirmado()))
                         .toList());
