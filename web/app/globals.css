@@ -9,7 +9,6 @@
   html {
     background-color: var(--ground);
     color: var(--ink);
-    -webkit-tap-highlight-color: transparent;
   }
 
   body {
