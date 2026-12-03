@@ -11,13 +11,22 @@ export class ErrorApi extends Error {
   readonly status: number;
   readonly codigo: string;
   readonly errores: { campo: string; mensaje: string }[];
+  /** El cuerpo completo del error, con los datos propios de cada caso (por ejemplo, la lista de pendientes al cerrar). */
+  readonly datos: Record<string, unknown>;
 
-  constructor(status: number, codigo: string, mensaje: string, errores: { campo: string; mensaje: string }[] = []) {
+  constructor(
+    status: number,
+    codigo: string,
+    mensaje: string,
+    errores: { campo: string; mensaje: string }[] = [],
+    datos: Record<string, unknown> = {},
+  ) {
     super(mensaje);
     this.name = "ErrorApi";
     this.status = status;
     this.codigo = codigo;
     this.errores = errores;
+    this.datos = datos;
   }
 }
 
@@ -53,6 +62,7 @@ export function errorDeRespuesta(status: number, tipoContenido: string | null, t
     cuerpo.codigo,
     typeof cuerpo.detail === "string" ? cuerpo.detail : ERROR_GENERICO,
     Array.isArray(cuerpo.errores) ? cuerpo.errores : [],
+    cuerpo as Record<string, unknown>,
   );
 }
 
@@ -64,7 +74,8 @@ export async function pedirApi<T>(ruta: string, opciones: RequestInit = {}): Pro
       credentials: "same-origin",
       headers: {
         Accept: "application/json",
-        ...(opciones.body ? { "Content-Type": "application/json" } : {}),
+        // Con FormData (un archivo), el navegador pone el Content-Type con su separador.
+        ...(opciones.body && !(opciones.body instanceof FormData) ? { "Content-Type": "application/json" } : {}),
         ...opciones.headers,
       },
     });

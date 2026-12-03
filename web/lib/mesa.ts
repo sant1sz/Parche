@@ -44,12 +44,39 @@ export type MesaPersonal = {
   comensales: ComensalMesa[];
   /** Pedidos que la cocina ve y todavía no se entregaron, en orden de llegada. */
   pedidos: PedidoEnCocina[];
+  cuenta: CuentaMesa;
 };
+
+/** La cuenta de la mesa vista por el mesero (lib/cuenta.ts tiene la del comensal). Montos en pesos. */
+export type CuentaMesa = {
+  total: number;
+  pagado: number;
+  porConfirmar: number;
+  pendiente: number;
+  /** Todo lo consumido está cubierto por pagos confirmados. */
+  pagada: boolean;
+  partes: { idComensal: number; nombre: string; retirado: boolean; consumo: number; estado: "SIN_PAGAR" | "POR_CONFIRMAR" | "PAGADO" }[];
+  pagos: {
+    id: number;
+    estado: "AVISADO" | "CONFIRMADO";
+    metodo: "BREB" | "EFECTIVO" | "TARJETA";
+    pagador: string;
+    cubre: string[];
+    monto: number;
+    propina: number;
+    avisadoEn: string | null;
+  }[];
+  rechazados: { pagador: string; cubria: string[]; monto: number; metodo: "BREB" | "EFECTIVO" | "TARJETA"; rechazadoEn: string }[];
+};
+
+/** Lo que el servidor devuelve al cerrar una mesa con pendientes (409 CIERRE_CON_PENDIENTES). */
+export type PendientesDeCierre = { sinPagar: { nombre: string; monto: number }[]; pagosPorConfirmar: number; pedidosSinEntregar: number };
 
 /** Un pedido en la cocina, visto por el mesero (con quién lo pidió). */
 export type PedidoEnCocina = {
   id: number;
   estado: "RECIBIDO" | "EN_PREPARACION" | "LISTO";
+  idComensal: number;
   comensal: string;
   lineas: { cantidad: number; producto: string; nota: string | null }[];
 };
@@ -107,8 +134,12 @@ export const entregarPedido = (idPedido: number) =>
 export const cancelarPedido = (idPedido: number) =>
   pedirApi<MesaPersonal>(`/personal/pedidos/${idPedido}/cancelar`, { method: "POST" });
 
-export const cerrarMesa = (idSesion: number) =>
-  pedirApi<void>(`/personal/sesiones/${idSesion}/cerrar`, { method: "POST" });
+/** Con pendientes (consumo sin pagar, pagos por confirmar, pedidos sin entregar) responde 409, salvo con forzar. */
+export const cerrarMesa = (idSesion: number, forzar = false) =>
+  pedirApi<void>(`/personal/sesiones/${idSesion}/cerrar`, {
+    method: "POST",
+    ...(forzar ? { body: JSON.stringify({ forzar: true }) } : {}),
+  });
 
 /** "hace 5 min", "hace 2 h 10 min". */
 export function hace(fechaIso: string, ahora: number = Date.now()): string {

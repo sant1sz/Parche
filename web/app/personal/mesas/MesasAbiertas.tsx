@@ -17,7 +17,10 @@ import {
   type EstadoSesion,
   type ComensalMesa,
   type MesaPersonal,
+  type PendientesDeCierre,
 } from "@/lib/mesa";
+import { formatearPesos } from "@/lib/formato";
+import { CuentaDeMesa } from "./CuentaDeMesa";
 import { type EstadoEnVivo } from "@/lib/en-vivo";
 import { NotaItem } from "@/components/NotaItem";
 import { textoDelEstado } from "@/lib/cocina-logica";
@@ -207,6 +210,12 @@ function TarjetaMesa({
   const [preguntando, setPreguntando] = useState<"cerrar" | { id: number; visto: ComensalMesa } | null>(null);
   // Pedido cuya cancelación se está confirmando.
   const [cancelando, setCancelando] = useState<number | null>(null);
+  // Lo que el servidor dijo que falta al intentar cerrar (409 CIERRE_CON_PENDIENTES), atado a la
+  // versión de la mesa que se veía: con cualquier actualización (un pago, una entrega) deja de mostrarse,
+  // porque ya puede no ser cierto. Se vuelve a pedir tocando "Cerrar mesa".
+  const [cierre, setCierre] = useState<{ pendientes: PendientesDeCierre; mesa: MesaPersonal } | null>(null);
+  const pendientesCierre = cierre?.mesa === mesa ? cierre.pendientes : null;
+  const setPendientesCierre = (pendientes: PendientesDeCierre | null) => setCierre(pendientes ? { pendientes, mesa } : null);
 
   async function hacer(accion: () => Promise<void>) {
     setOcupado(true);
@@ -216,6 +225,8 @@ function TarjetaMesa({
       setPreguntando(null);
     } catch (e) {
       setError(e instanceof ErrorApi ? e.message : "No pudimos hacerlo. Intenta de nuevo.");
+      // Un pago o un pedido que cambió en otra pantalla: se trae la mesa como está ahora.
+      if (e instanceof ErrorApi && (e.status === 409 || e.status === 404) && e.codigo !== "MONTO_DESACTUALIZADO") void alRecargar();
     } finally {
       setOcupado(false);
     }
@@ -268,7 +279,7 @@ function TarjetaMesa({
           Mesa {mesa.numeroMesa}
         </h2>
         <span className="text-label">
-          {mesa.porConfirmar > 0 ? `Por confirmar: ${mesa.porConfirmar}` : ESTADO[mesa.estado]}
+          {mesa.porConfirmar > 0 ? `Por confirmar: ${mesa.porConfirmar}` : mesa.cuenta.pagada ? "Pagada" : ESTADO[mesa.estado]}
         </span>
       </div>
 
@@ -381,7 +392,9 @@ function TarjetaMesa({
                       Entregado
                     </button>
                   ) : (
-                    cancelando !== pedido.id && (
+                    // Si su parte ya está paga (o por confirmar), no se cancela: el cobro quedaría de más.
+                    cancelando !== pedido.id &&
+                    !mesa.cuenta.partes.some((p) => p.idComensal === pedido.idComensal && p.estado !== "SIN_PAGAR") && (
                       <button
                         type="button"
                         disabled={ocupado}
@@ -424,6 +437,8 @@ function TarjetaMesa({
         </section>
       )}
 
+      <CuentaDeMesa mesa={mesa} ocupado={ocupado} hacer={hacer} alCambiar={alCambiar} />
+
       {error && (
         <p role="alert" className="flex items-start gap-3 text-small text-danger">
           <CircleAlert size={18} strokeWidth={2} aria-hidden="true" className="mt-0.5 shrink-0" />
@@ -445,17 +460,67 @@ function TarjetaMesa({
             {pendientes.length === 1 ? `Confirmar a ${pendientes[0].nombre}` : `Confirmar a los ${pendientes.length}`}
           </button>
         )}
-        {preguntando === "cerrar" ? (
+        {pendientesCierre ? (
+          <div className="flex flex-col gap-3 rounded-md border border-line p-3" role="status">
+            <p className="text-body">La mesa {mesa.numeroMesa} tiene cosas pendientes:</p>
+            <ul className="flex list-disc flex-col gap-1 pl-5 text-small">
+              {pendientesCierre.sinPagar.map((p) => (
+                <li key={p.nombre}>
+                  {p.nombre} no ha pagado {formatearPesos(p.monto)}.
+                </li>
+              ))}
+              {pendientesCierre.pagosPorConfirmar > 0 && (
+                <li>
+                  {pendientesCierre.pagosPorConfirmar === 1 ? "1 pago" : `${pendientesCierre.pagosPorConfirmar} pagos`} por confirmar.
+                </li>
+              )}
+              {pendientesCierre.pedidosSinEntregar > 0 && (
+                <li>
+                  {pendientesCierre.pedidosSinEntregar === 1 ? "1 pedido" : `${pendientesCierre.pedidosSinEntregar} pedidos`} sin entregar.
+                </li>
+              )}
+            </ul>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={ocupado}
+                onClick={() =>
+                  hacer(async () => {
+                    await cerrarMesa(mesa.idSesion, true);
+                    alCerrar(mesa.idSesion);
+                  })
+                }
+                className="h-12 flex-1 rounded-lg bg-surface px-4 text-label"
+              >
+                Cerrar de todos modos
+              </button>
+              <button type="button" onClick={() => setPendientesCierre(null)} className="h-12 flex-1 rounded-lg px-4 text-label text-ink-muted">
+                Cancelar
+              </button>
+            </div>
+          </div>
+        ) : preguntando === "cerrar" ? (
           <div className="flex flex-col gap-2">
             <p className="text-body">¿Cerrar la mesa {mesa.numeroMesa}? Sus comensales ya no podrán pedir.</p>
             <div className="flex gap-2">
               <button
                 type="button"
                 disabled={ocupado}
-                onClick={() => hacer(async () => {
-                  await cerrarMesa(mesa.idSesion);
-                  alCerrar(mesa.idSesion);
-                })}
+                onClick={() =>
+                  hacer(async () => {
+                    try {
+                      await cerrarMesa(mesa.idSesion);
+                      alCerrar(mesa.idSesion);
+                    } catch (e) {
+                      // Con pendientes, el servidor no cierra: se muestran para decidir.
+                      if (e instanceof ErrorApi && e.codigo === "CIERRE_CON_PENDIENTES") {
+                        setPendientesCierre(e.datos as PendientesDeCierre);
+                        return;
+                      }
+                      throw e;
+                    }
+                  })
+                }
                 className="h-12 flex-1 rounded-lg bg-surface px-4 text-label"
               >
                 Sí, cerrar

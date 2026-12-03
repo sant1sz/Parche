@@ -12,6 +12,7 @@ import type { NegocioResumen } from "@/lib/mesa";
 import { seccionActiva } from "@/lib/seccion-activa";
 import { type Comprobacion } from "@/lib/en-vivo";
 import { useEnVivo } from "@/lib/use-en-vivo";
+import { HojaCuenta } from "./HojaCuenta";
 import {
   agregarAlCarrito,
   cambiarItem,
@@ -34,7 +35,8 @@ type Hojas =
   | null
   | { tipo: "producto"; producto: ProductoMenu; item?: ItemMesa }
   | { tipo: "pedido" }
-  | { tipo: "mesa" };
+  | { tipo: "mesa" }
+  | { tipo: "cuenta" };
 
 type Aviso = { texto: string; error: boolean } | null;
 
@@ -264,7 +266,7 @@ export function MenuMesa({ negocio, numeroMesa, alTerminar, alSalir }: Props) {
             >
               La mesa
             </button>
-            {yo.carrito.length > 0 && abierta && (
+            {yo.carrito.length > 0 && abierta ? (
               <button
                 type="button"
                 onClick={() => setHoja({ tipo: "pedido" })}
@@ -272,6 +274,15 @@ export function MenuMesa({ negocio, numeroMesa, alTerminar, alSalir }: Props) {
               >
                 <span>Pedir</span>
                 <span>{formatearPesos(yo.totalCarrito)}</span>
+              </button>
+            ) : (
+              // Sin carrito, la cuenta; con la cuenta pedida, pagar es lo principal (docs/diseno, "La cuenta y el pago").
+              <button
+                type="button"
+                onClick={() => setHoja({ tipo: "cuenta" })}
+                className={`h-14 flex-1 rounded-lg px-4 text-label ${abierta ? "bg-surface text-ink" : "bg-accent text-on-accent"}`}
+              >
+                {abierta ? "La cuenta" : "Pagar mi parte"}
               </button>
             )}
           </div>
@@ -324,7 +335,27 @@ export function MenuMesa({ negocio, numeroMesa, alTerminar, alSalir }: Props) {
       )}
 
       {hoja?.tipo === "mesa" && (
-        <HojaLaMesa mesa={mesa} yo={yo} otros={otros} colorDe={colorDe} alCerrar={() => setHoja(null)} alSalir={alSalir} />
+        <HojaLaMesa
+          mesa={mesa}
+          yo={yo}
+          otros={otros}
+          colorDe={colorDe}
+          alCerrar={() => setHoja(null)}
+          alSalir={alSalir}
+          alVerCuenta={() => setHoja({ tipo: "cuenta" })}
+        />
+      )}
+
+      {hoja?.tipo === "cuenta" && (
+        <HojaCuenta
+          version={mesa}
+          colorDe={(idComensal) => {
+            const persona = mesa.personas.find((p) => p.id === idComensal);
+            return persona ? colorDe(persona) : "comensal-2";
+          }}
+          alCerrar={() => setHoja(null)}
+          alTerminar={(e) => terminar.current(e)}
+        />
       )}
     </div>
   );
@@ -773,6 +804,7 @@ function HojaLaMesa({
   colorDe,
   alCerrar,
   alSalir,
+  alVerCuenta,
 }: {
   mesa: MesaComensal;
   yo: PersonaMesa;
@@ -780,6 +812,7 @@ function HojaLaMesa({
   colorDe: (p: PersonaMesa) => ColorComensal;
   alCerrar: () => void;
   alSalir: () => void;
+  alVerCuenta: () => void;
 }) {
   return (
     <Hoja titulo="La mesa" alCerrar={alCerrar}>
@@ -817,6 +850,9 @@ function HojaLaMesa({
           </section>
         ))}
         <p className="border-t border-line pt-4 text-heading">Pedido en la mesa: {formatearPesos(mesa.totalMesa)}</p>
+        <button type="button" onClick={alVerCuenta} className="h-12 rounded-lg bg-surface px-4 text-label">
+          Ver la cuenta
+        </button>
         <button type="button" onClick={alSalir} className="h-12 self-start rounded-md px-1 text-label text-ink-muted underline">
           No soy {yo.nombre}
         </button>
