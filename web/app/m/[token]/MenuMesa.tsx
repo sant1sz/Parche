@@ -10,6 +10,8 @@ import { ErrorApi } from "@/lib/api";
 import { formatearPesos } from "@/lib/formato";
 import type { NegocioResumen } from "@/lib/mesa";
 import { seccionActiva } from "@/lib/seccion-activa";
+import { type Comprobacion } from "@/lib/en-vivo";
+import { useEnVivo } from "@/lib/use-en-vivo";
 import {
   agregarAlCarrito,
   cambiarItem,
@@ -26,6 +28,7 @@ import {
 } from "@/lib/pedidos";
 
 const CADA = 10_000;
+const CADA_EN_VIVO = 60_000;
 
 type Hojas =
   | null
@@ -68,36 +71,71 @@ export function MenuMesa({ negocio, numeroMesa, alTerminar, alSalir }: Props) {
     setAviso({ texto: e instanceof ErrorApi ? e.message : "No pudimos hacerlo. Intenta de nuevo.", error: true });
   }, []);
 
-  // Carga del menú y de la mesa, y de nuevo cada 10 s (el tiempo real llega en el bloque 6): así
-  // llegan los agotados y los cambios de precio, y si la primera carga falló, se reintenta sola.
-  useEffect(() => {
-    let vivo = true;
-    const fallo = (e: unknown) => {
-      if (!vivo) return;
+  const montado = useRef(true);
+
+  /** Trae la mesa. "terminar" si el lugar terminó (401): ya se mostró la pantalla final. */
+  const cargarMesa = useCallback(async (): Promise<Comprobacion> => {
+    const visto = cambios.current;
+    try {
+      const m = await mesaComensal();
+      if (montado.current && visto === cambios.current) setMesa(m);
+      return "seguir";
+    } catch (e) {
+      if (e instanceof ErrorApi && e.status === 401) {
+        if (montado.current) terminar.current(e);
+        return "terminar";
+      }
+      if (montado.current) setSinCarga(true);
+      return "seguir";
+    }
+  }, []);
+
+  const cargarMenu = useCallback(async () => {
+    try {
+      const m = await menuComensal();
+      if (montado.current) {
+        setMenu(m);
+        setSinCarga(false);
+      }
+    } catch (e) {
+      if (!montado.current) return;
       if (e instanceof ErrorApi && e.status === 401) terminar.current(e);
       else setSinCarga(true);
-    };
-    const actualizar = () => {
-      const visto = cambios.current;
-      menuComensal()
-        .then((m) => {
-          if (vivo) {
-            setMenu(m);
-            setSinCarga(false);
-          }
-        })
-        .catch(fallo);
-      mesaComensal()
-        .then((m) => vivo && visto === cambios.current && setMesa(m))
-        .catch(fallo);
-    };
-    actualizar();
-    const intervalo = window.setInterval(actualizar, CADA);
-    return () => {
-      vivo = false;
-      window.clearInterval(intervalo);
-    };
+    }
   }, []);
+
+  const cargarTodo = useCallback(() => {
+    void cargarMenu();
+    void cargarMesa();
+  }, [cargarMenu, cargarMesa]);
+
+  // Tiempo real: un aviso de la mesa recarga la mesa; al (re)conectar se recarga todo. Si la conexión
+  // falla, se consulta la mesa: un 401 muestra la pantalla final y no se reintenta (lib/en-vivo.ts).
+  const enVivo = useEnVivo("/api/comensal/eventos", {
+    eventos: ["mesa"],
+    alCambio: () => void cargarMesa(),
+    alConectar: cargarTodo,
+    comprobar: cargarMesa,
+  });
+
+  useEffect(() => {
+    montado.current = true;
+    // Carga inicial desde la API: los setState ocurren después del await, no durante el efecto.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    cargarTodo();
+    return () => {
+      montado.current = false;
+    };
+  }, [cargarTodo]);
+
+  // Actualización periódica: cada 10 s sin conexión en vivo; con ella, cada minuto, de respaldo (los
+  // agotados y los cambios de precio todavía no avisan). Con la pestaña oculta, nada.
+  useEffect(() => {
+    const intervalo = window.setInterval(() => {
+      if (document.visibilityState === "visible") cargarTodo();
+    }, enVivo === "en-vivo" ? CADA_EN_VIVO : CADA);
+    return () => window.clearInterval(intervalo);
+  }, [enVivo, cargarTodo]);
 
   useEffect(() => {
     if (!aviso) return;

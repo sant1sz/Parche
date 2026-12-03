@@ -16,10 +16,21 @@ import {
   type ComensalMesa,
   type MesaPersonal,
 } from "@/lib/mesa";
+import { type EstadoEnVivo } from "@/lib/en-vivo";
 import { avisoAlQuitar } from "@/lib/retirar";
+import { useEnVivo } from "@/lib/use-en-vivo";
 import { RUTA_INGRESO, RUTA_INICIO, usuarioActual, type UsuarioSesion } from "@/lib/sesion";
 
 const CADA = 15_000;
+const CADA_EN_VIVO = 60_000;
+
+const TEXTO_EN_VIVO: Record<EstadoEnVivo, string> = {
+  "en-vivo": "En vivo: los cambios llegan al instante.",
+  reconectando: "Reconectando. Mientras tanto, se actualiza cada 15 segundos.",
+  conectando: "Se actualiza sola cada 15 segundos.",
+  pausado: "Se actualiza sola cada 15 segundos.",
+  terminado: "Se actualiza sola cada 15 segundos.",
+};
 
 type Estado =
   | { tipo: "cargando" }
@@ -32,6 +43,8 @@ export function MesasAbiertas() {
   const [estado, setEstado] = useState<Estado>({ tipo: "cargando" });
   // Sube con cada acción del mesero: una consulta que empezó antes no debe pisar su resultado.
   const version = useRef(0);
+  // La sesión terminó (401: se va al ingreso) o no tiene permiso (403): no hay más que actualizar.
+  const terminada = useRef(false);
 
   /** Trae las mesas. Devuelve las nuevas, o null si no se pudo. */
   const cargar = useCallback(async (): Promise<MesaPersonal[] | null> => {
@@ -43,8 +56,10 @@ export function MesasAbiertas() {
       return mesas;
     } catch (e) {
       if (e instanceof ErrorApi && e.status === 401) {
+        terminada.current = true;
         window.location.replace(`${RUTA_INGRESO}?siguiente=/personal/mesas`);
       } else if (e instanceof ErrorApi && e.status === 403) {
+        terminada.current = true;
         setEstado({ tipo: "sinPermiso" });
       } else {
         // Si ya había una lista, se conserva y se avisa; si no, se muestra el error.
@@ -58,12 +73,31 @@ export function MesasAbiertas() {
     }
   }, []);
 
+  // Tiempo real: cada aviso de una mesa del negocio recarga la lista; al (re)conectar también. Si la
+  // conexión falla, se consulta la lista: un 401 lleva al ingreso y no se reintenta (lib/en-vivo.ts).
+  // El servidor la cierra a la mitad de la vida de la sesión y la reconexión renueva la cookie.
+  const enVivo = useEnVivo("/api/personal/eventos", {
+    eventos: ["mesas"],
+    alCambio: () => void cargar(),
+    alConectar: () => void cargar(),
+    comprobar: async () => {
+      await cargar();
+      return terminada.current ? "terminar" : "seguir";
+    },
+  });
+
   useEffect(() => {
-    // Carga inicial y actualización cada 15 s (el tiempo real llega en el bloque 6).
     void cargar();
-    const intervalo = window.setInterval(() => void cargar(), CADA);
-    return () => window.clearInterval(intervalo);
   }, [cargar]);
+
+  // Actualización periódica: cada 15 s sin conexión en vivo; con ella, cada minuto (para "hace X
+  // min" y las mesas que se abandonan solas). Con la pestaña oculta, nada.
+  useEffect(() => {
+    const intervalo = window.setInterval(() => {
+      if (document.visibilityState === "visible" && !terminada.current) void cargar();
+    }, enVivo === "en-vivo" ? CADA_EN_VIVO : CADA);
+    return () => window.clearInterval(intervalo);
+  }, [enVivo, cargar]);
 
   const reemplazar = (mesa: MesaPersonal) => {
     version.current += 1;
@@ -116,7 +150,9 @@ export function MesasAbiertas() {
       <main className="flex flex-1 flex-col gap-6 px-5 py-6">
         <div className="flex flex-col gap-1">
           <h1 className="text-title">Mesas abiertas</h1>
-          <p className="text-small text-ink-muted">Se actualiza sola cada 15 segundos.</p>
+          <p role="status" className="text-small text-ink-muted">
+            {TEXTO_EN_VIVO[enVivo]}
+          </p>
         </div>
 
         {estado.sinActualizar && (
