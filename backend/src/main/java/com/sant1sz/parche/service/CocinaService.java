@@ -147,10 +147,18 @@ public class CocinaService {
         return cambiar(usuario, idPedido, (pedido, ahora) -> pasar(pedido, EstadoPedido.ENTREGADO, ahora));
     }
 
-    /** El mesero cancela un pedido que todavía no está listo. La cocina lo ve tachado hasta "Entendido". */
+    /**
+     * El mesero cancela un pedido que todavía no está listo. La cocina lo ve tachado hasta "Entendido".
+     * Con la mesa ya cerrada no se cancela nada: cambiaría la cuenta de una mesa que terminó.
+     */
     @Transactional
     public Pedido cancelar(UsuarioAutenticado usuario, Long idPedido) {
-        return cambiar(usuario, idPedido, (pedido, ahora) -> pasar(pedido, EstadoPedido.CANCELADO, ahora));
+        return cambiar(usuario, idPedido, (pedido, ahora) -> {
+            if (!sesiones.findById(pedido.getIdSesion()).map(SesionMesa::activa).orElse(false)) {
+                throw ConflictoException.mesaCerrada();
+            }
+            pasar(pedido, EstadoPedido.CANCELADO, ahora);
+        });
     }
 
     /** "Entendido": la cocina vio la cancelación y el pedido sale de su pantalla. */

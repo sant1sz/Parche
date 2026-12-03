@@ -221,6 +221,22 @@ class CocinaTest extends IntegracionTest {
         }
 
         @Test
+        @DisplayName("con la mesa cerrada no se cancela; la cocina sí puede terminar y entregar lo que quedó")
+        void mesaCerrada() throws Exception {
+            Comensal ana = entrar(MESA_1, "Ana");
+            confirmar(ana);
+            long pedido = pedirCon(ana, calentado, 1, null);
+            mockMvc.perform(post("/api/personal/sesiones/{id}/cerrar", ana.sesion()).with(con(mesero)))
+                    .andExpect(status().isNoContent());
+
+            mockMvc.perform(post("/api/personal/pedidos/{id}/cancelar", pedido).with(con(mesero)))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.codigo").value("MESA_CERRADA"));
+            accion(cocina, pedido, "listo").andExpect(status().isOk()).andExpect(jsonPath("$.listos[0].id").value(pedido));
+            accion(cocina, pedido, "entregado").andExpect(status().isOk()).andExpect(jsonPath("$.listos").isEmpty());
+        }
+
+        @Test
         @DisplayName("la base no admite marcar como vista la cancelación de un pedido que no está cancelado")
         void restriccionV4() throws Exception {
             Comensal ana = entrar(MESA_1, "Ana");
