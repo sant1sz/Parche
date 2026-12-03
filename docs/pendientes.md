@@ -30,4 +30,6 @@ Decisiones tomadas para bloques futuros. Cuando un punto se implemente, se borra
 
 - **Cierre automático programado.** Hoy una sesión abandonada se cierra cuando alguien vuelve a escanear la mesa. Más adelante, una tarea programada que cierre las sesiones sin actividad aunque nadie escanee.
 
+- **Estaciones en la cocina.** Separar los pedidos por estación (por ejemplo, barra para las bebidas y cocina para los platos), cada una con su pantalla, cuando un negocio lo necesite. Hoy toda la cocina ve todos los pedidos.
+
 - **Platos compartidos.** Dividir un mismo ítem entre varios comensales (por ejemplo, una picada para tres).

@@ -6,11 +6,16 @@
 
 let contexto: AudioContext | null = null;
 
-/** Desbloquea el audio. Debe llamarse dentro de un toque o clic. Devuelve si quedó activo. */
+/**
+ * Desbloquea el audio. Debe llamarse dentro de un toque o clic. Devuelve si quedó activo. Sin un gesto
+ * del usuario, resume() puede quedar pendiente para siempre: se espera como mucho 1 s.
+ */
 export async function activarTimbre(): Promise<boolean> {
   try {
     contexto ??= new AudioContext();
-    if (contexto.state !== "running") await contexto.resume();
+    if (contexto.state !== "running") {
+      await Promise.race([contexto.resume(), new Promise((listo) => setTimeout(listo, 1000))]);
+    }
     return contexto.state === "running";
   } catch {
     return false;

@@ -150,10 +150,12 @@ export function PantallaCocina() {
     return () => pendientesAlSalir.forEach((t) => window.clearTimeout(t));
   }, []);
 
-  async function empezarTurno() {
-    setSonido(await activarTimbre());
+  // El turno empieza enseguida; el sonido se activa aparte. Si el navegador no lo desbloquea, arriba
+  // queda "Sonido apagado: toca para activarlo", pero la cocina nunca se queda en esta pantalla.
+  function empezarTurno() {
     enTurnoRef.current = true;
     setEnTurno(true);
+    void activarTimbre().then(setSonido);
   }
 
   async function activarSonido() {
@@ -283,7 +285,10 @@ export function PantallaCocina() {
           {mesas.length === 0 ? (
             <p className="text-cocina-nota text-ink-muted">No hay pedidos por preparar.</p>
           ) : (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] items-start gap-6">
+            // Columnas de al menos 34rem que crecen para llenar el ancho (auto-fit: sin columnas vacías).
+            // 34rem (544 px) porque la línea más larga del menú de la demo, "12 × Arepa de chócolo con
+            // quesito", mide 466 px en cocina-linea, más 72 px de márgenes: así ningún nombre se parte.
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,34rem),1fr))] items-start gap-6">
               {mesas.map((mesa) => (
                 <article key={mesa.idSesion} aria-label={`Mesa ${mesa.numero}`} className="flex flex-col rounded-lg bg-surface">
                   <h2 className="px-5 pt-4 text-cocina-mesa">Mesa {mesa.numero}</h2>
@@ -298,7 +303,7 @@ export function PantallaCocina() {
           )}
         </section>
 
-        <aside aria-labelledby="listos" className="flex w-full flex-col gap-4 lg:w-72 xl:w-96">
+        <aside aria-labelledby="listos" className="flex w-full flex-col gap-4 lg:sticky lg:top-6 lg:w-72 lg:shrink-0 lg:self-start xl:w-96">
           <h2 id="listos" className="text-title">
             Listos para llevar
           </h2>
@@ -338,7 +343,7 @@ export function PantallaCocina() {
           <button
             type="button"
             autoFocus
-            onClick={() => void empezarTurno()}
+            onClick={empezarTurno}
             className="h-20 rounded-lg bg-ink px-10 text-cocina-linea text-on-ink"
           >
             Empezar turno
