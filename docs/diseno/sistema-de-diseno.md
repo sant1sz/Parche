@@ -65,6 +65,7 @@ Este es un primer sistema, pequeño a propósito: colores en dos temas, tipograf
 - Las **acciones secundarias o destructivas** del elemento ("Cerrar mesa", "Quitar") van en `surface` con texto `ink` y piden una **segunda confirmación en el mismo lugar**: "¿Cerrar la mesa 4?", con "Sí, cerrar" y "Cancelar".
 - Si la acción tiene consecuencias de dinero, la segunda confirmación las dice con el monto, en un recuadro con borde `line` debajo del elemento. Por ejemplo, al quitar a alguien que ya pidió: "Juan tiene $23.000 en pedidos. Seguirán en la cuenta de la mesa."
 - `accent` sigue reservado para la única acción principal de la pantalla, si la hay.
+- **Estado de la actualización:** bajo el título de una vista del personal que se actualiza sola, en `small` `ink-muted` y como `role="status"`: "En vivo: los cambios llegan al instante." o "Reconectando. Mientras tanto, se actualiza cada 15 segundos." Sin colores ni íconos: no es un error. El menú del cliente no muestra este estado.
 
 ## Implementación
 

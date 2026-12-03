@@ -9,8 +9,10 @@ import com.sant1sz.parche.dto.SesionComensalResponse;
 import com.sant1sz.parche.service.CookiesComensal;
 import com.sant1sz.parche.service.MesaService;
 import com.sant1sz.parche.service.PedidosComensalService;
+import com.sant1sz.parche.service.TiempoRealService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,6 +22,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /** La mesa del comensal que tiene la cookie {@code parche_comensal}: su lugar, el menú, su carrito y sus pedidos. */
 @RestController
@@ -29,11 +32,23 @@ public class ComensalController {
     private final MesaService mesaService;
     private final PedidosComensalService pedidos;
     private final CookiesComensal cookies;
+    private final TiempoRealService tiempoReal;
 
-    public ComensalController(MesaService mesaService, PedidosComensalService pedidos, CookiesComensal cookies) {
+    public ComensalController(
+            MesaService mesaService, PedidosComensalService pedidos, CookiesComensal cookies, TiempoRealService tiempoReal) {
         this.mesaService = mesaService;
         this.pedidos = pedidos;
         this.cookies = cookies;
+        this.tiempoReal = tiempoReal;
+    }
+
+    /**
+     * Tiempo real: avisos de su mesa (TiempoRealService). Sin lugar válido responde 401 como los demás;
+     * si lo quitan o la mesa se cierra, la conexión termina con el evento "fin".
+     */
+    @GetMapping(path = "/eventos", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public ResponseEntity<SseEmitter> eventos(ComensalActual comensal) {
+        return RespuestasSse.de(tiempoReal.conectarComensal(comensal));
     }
 
     /** Su mesa, él mismo y quienes están con él. Sirve para recuperar el lugar al volver. */

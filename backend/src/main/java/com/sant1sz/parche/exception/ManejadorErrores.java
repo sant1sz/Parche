@@ -70,6 +70,16 @@ public class ManejadorErrores extends ResponseEntityExceptionHandler {
         return handleExceptionInternal(ex, cuerpo, cabeceras, HttpStatus.TOO_MANY_REQUESTS, request);
     }
 
+    /** El servidor ya tiene demasiadas conexiones de tiempo real: se puede reintentar tras el próximo latido. */
+    @ExceptionHandler(DemasiadasConexionesException.class)
+    ResponseEntity<Object> demasiadasConexiones(DemasiadasConexionesException ex, WebRequest request) {
+        ProblemDetail cuerpo = problema(HttpStatus.TOO_MANY_REQUESTS, "DEMASIADAS_CONEXIONES", ex.getMessage());
+        HttpHeaders cabeceras = new HttpHeaders();
+        long segundos = Math.max(1, (ex.getReintentarEn().toMillis() + 999) / 1000);
+        cabeceras.set(HttpHeaders.RETRY_AFTER, String.valueOf(segundos));
+        return handleExceptionInternal(ex, cuerpo, cabeceras, HttpStatus.TOO_MANY_REQUESTS, request);
+    }
+
     /** Un {@code @PreAuthorize} que no se cumple dentro de un controlador. */
     @ExceptionHandler(AccessDeniedException.class)
     ResponseEntity<Object> accesoDenegado(AccessDeniedException ex, WebRequest request) {

@@ -33,7 +33,10 @@ class GetSoloLecturaTest extends IntegracionTest {
             "/api/comensal/yo",
             "/api/comensal/menu",
             "/api/comensal/mesa",
-            "/api/personal/mesas");
+            "/api/personal/mesas",
+            // Tiempo real: solo abren una conexión para recibir avisos; no cambian datos.
+            "/api/comensal/eventos",
+            "/api/personal/eventos");
 
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
