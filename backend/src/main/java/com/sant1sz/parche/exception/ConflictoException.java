@@ -29,6 +29,29 @@ public class ConflictoException extends RuntimeException {
                 "Este pedido ya cambió en otra pantalla. Revisa cómo quedó.");
     }
 
+    public static ConflictoException cuentaDesactualizada() {
+        return new ConflictoException("CUENTA_DESACTUALIZADA",
+                "La cuenta cambió mientras la mirabas. Revisa el total y vuelve a intentarlo.");
+    }
+
+    public static ConflictoException parteYaPagada(String nombre) {
+        return new ConflictoException("PARTE_YA_PAGADA", "Alguien ya pagó la parte de " + nombre + ". Revisa la cuenta.");
+    }
+
+    /** Quien ya está cubierto por un pago no puede pedir más: su parte no se puede cobrar dos veces. */
+    public static ConflictoException partePagada() {
+        return new ConflictoException("PARTE_PAGADA",
+                "Tu parte ya está paga. Para pedir algo más, habla con el mesero.");
+    }
+
+    public static ConflictoException pedidoPagado() {
+        return new ConflictoException("PEDIDO_PAGADO", "Ese pedido ya está pago: no se puede cancelar.");
+    }
+
+    public static ConflictoException pagoYaConfirmado() {
+        return new ConflictoException("PAGO_YA_CONFIRMADO", "Ese pago ya está confirmado.");
+    }
+
     public static ConflictoException listaDesactualizada() {
         return new ConflictoException("LISTA_DESACTUALIZADA",
                 "La mesa cambió mientras la mirabas. Revisa la lista y vuelve a confirmar.");

@@ -69,28 +69,43 @@ public class Pago {
 
     /** El comensal avisa que ya pagó (por ejemplo, con Bre-B). Falta que el mesero lo confirme. */
     public static Pago avisado(Long idNegocio, Long idSesion, Long idPagador, long monto, long propina, MetodoPago metodo) {
+        return avisado(idNegocio, idSesion, idPagador, monto, propina, metodo, Instant.now());
+    }
+
+    public static Pago avisado(
+            Long idNegocio, Long idSesion, Long idPagador, long monto, long propina, MetodoPago metodo, Instant ahora) {
         Pago pago = new Pago(idNegocio, idSesion, idPagador, monto, propina, metodo);
         pago.estado = EstadoPago.AVISADO;
-        pago.avisadoEn = Instant.now();
+        pago.avisadoEn = ahora;
         return pago;
     }
 
     /** El mesero registra un pago ya recibido (por ejemplo, en efectivo). */
     public static Pago confirmado(
             Long idNegocio, Long idSesion, Long idPagador, long monto, long propina, MetodoPago metodo, Long idUsuario) {
+        return confirmado(idNegocio, idSesion, idPagador, monto, propina, metodo, idUsuario, Instant.now());
+    }
+
+    public static Pago confirmado(
+            Long idNegocio, Long idSesion, Long idPagador, long monto, long propina, MetodoPago metodo, Long idUsuario,
+            Instant ahora) {
         Pago pago = new Pago(idNegocio, idSesion, idPagador, monto, propina, metodo);
-        pago.confirmar(idUsuario);
+        pago.confirmar(idUsuario, ahora);
         return pago;
     }
 
     /** El mesero confirma el pago. No se puede confirmar dos veces: se perdería quién recibió el dinero. */
     public void confirmar(Long idUsuario) {
+        confirmar(idUsuario, Instant.now());
+    }
+
+    public void confirmar(Long idUsuario, Instant ahora) {
         Objects.requireNonNull(idUsuario, "Falta el usuario que confirma el pago.");
         if (estado == EstadoPago.CONFIRMADO) {
             throw new IllegalStateException("El pago ya está confirmado.");
         }
         estado = EstadoPago.CONFIRMADO;
-        confirmadoEn = Instant.now();
+        confirmadoEn = ahora;
         confirmadoPor = idUsuario;
     }
 

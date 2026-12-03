@@ -50,6 +50,12 @@ public class Negocio {
     protected Negocio() {
     }
 
+    /** La llave de Bre-B y su titular. Vacíos quedan en null (el negocio no tiene). */
+    public void cambiarBreb(String llave, String titular) {
+        this.brebLlave = llave == null || llave.isBlank() ? null : llave.strip();
+        this.brebTitular = titular == null || titular.isBlank() ? null : titular.strip();
+    }
+
     public Tema getTema() {
         return tema;
     }

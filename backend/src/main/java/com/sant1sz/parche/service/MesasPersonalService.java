@@ -1,6 +1,7 @@
 package com.sant1sz.parche.service;
 
 import com.sant1sz.parche.config.UsuarioAutenticado;
+import com.sant1sz.parche.dto.CuentaMesaResponse;
 import com.sant1sz.parche.dto.LineaPedidoResponse;
 import com.sant1sz.parche.dto.MesaPersonalResponse;
 import com.sant1sz.parche.dto.RetirarComensalRequest;
@@ -47,6 +48,7 @@ public class MesasPersonalService {
     private final PedidoRepository pedidos;
     private final ItemPedidoRepository items;
     private final EntityManager em;
+    private final CuentaService cuentas;
     private final ApplicationEventPublisher avisos;
     private final Clock reloj;
 
@@ -57,6 +59,7 @@ public class MesasPersonalService {
             PedidoRepository pedidos,
             ItemPedidoRepository items,
             EntityManager em,
+            CuentaService cuentas,
             ApplicationEventPublisher avisos,
             Clock reloj) {
         this.sesiones = sesiones;
@@ -65,6 +68,7 @@ public class MesasPersonalService {
         this.pedidos = pedidos;
         this.items = items;
         this.em = em;
+        this.cuentas = cuentas;
         this.avisos = avisos;
         this.reloj = reloj;
     }
@@ -97,6 +101,7 @@ public class MesasPersonalService {
                 .collect(Collectors.groupingBy(Pedido::getIdSesion));
         Map<Long, Totales> totales = totales(usuario, activas.stream().map(SesionMesa::getId).toList());
         Map<Long, List<MesaPersonalResponse.PedidoEnCocina>> enCocina = enCocina(activas.stream().map(SesionMesa::getId).toList());
+        Map<Long, CuentaMesaResponse> cuentasPorSesion = cuentas.cuentasDeMesas(activas.stream().map(SesionMesa::getId).toList());
         return activas.stream()
                 .map(s -> respuesta(
                         s,
@@ -105,6 +110,7 @@ public class MesasPersonalService {
                         recibidosPorSesion.getOrDefault(s.getId(), List.of()),
                         totales,
                         enCocina.getOrDefault(s.getId(), List.of()),
+                        cuentasPorSesion.get(s.getId()),
                         ahora))
                 .toList();
     }
@@ -183,10 +189,17 @@ public class MesasPersonalService {
         return respuesta(usuario, sesion);
     }
 
-    /** Cierra la mesa. Los lugares de sus comensales dejan de valer. */
+    /**
+     * Cierra la mesa. Los lugares de sus comensales dejan de valer. Si queda consumo sin pagar, pagos
+     * por confirmar o pedidos sin entregar, responde 409 con la lista, salvo que el mesero confirme
+     * que quiere cerrarla igual ({@code forzar}).
+     */
     @Transactional
-    public void cerrar(UsuarioAutenticado usuario, Long idSesion) {
+    public void cerrar(UsuarioAutenticado usuario, Long idSesion, boolean forzar) {
         SesionMesa sesion = sesionBloqueada(usuario, idSesion);
+        if (!forzar) {
+            cuentas.revisarCierre(sesion.getId());
+        }
         sesion.cerrar(usuario.id(), reloj.instant());
         avisos.publishEvent(new AvisoTiempoReal.MesaTerminada(sesion.getIdNegocio(), sesion.getId()));
     }
@@ -221,7 +234,8 @@ public class MesasPersonalService {
         Mesa mesa = mesas.findById(sesion.getIdMesa()).orElseThrow();
         List<Pedido> recibidos = pedidos.findByIdSesionInAndEstado(List.of(sesion.getId()), EstadoPedido.RECIBIDO);
         return respuesta(sesion, mesa, enLaMesa, recibidos, totales(usuario, List.of(sesion.getId())),
-                enCocina(List.of(sesion.getId())).getOrDefault(sesion.getId(), List.of()), reloj.instant());
+                enCocina(List.of(sesion.getId())).getOrDefault(sesion.getId(), List.of()),
+                cuentas.cuentasDeMesas(List.of(sesion.getId())).get(sesion.getId()), reloj.instant());
     }
 
     /**
@@ -275,6 +289,7 @@ public class MesasPersonalService {
             List<Pedido> recibidos,
             Map<Long, Totales> totales,
             List<MesaPersonalResponse.PedidoEnCocina> enCocina,
+            CuentaMesaResponse cuenta,
             Instant ahora) {
         // Pedidos que esperan al mesero: recibidos de alguien que está en la mesa sin confirmar.
         Set<Long> sinConfirmar = enLaMesa.stream()
@@ -298,6 +313,7 @@ public class MesasPersonalService {
                                     c.getId(), c.getNombre(), c.getOrden(), c.confirmado(), t.pedido(), t.carrito());
                         })
                         .toList(),
-                enCocina);
+                enCocina,
+                cuenta);
     }
 }

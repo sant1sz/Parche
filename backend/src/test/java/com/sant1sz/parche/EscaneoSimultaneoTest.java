@@ -93,7 +93,7 @@ class EscaneoSimultaneoTest extends IntegracionTest {
 
         List<Callable<Object>> tareas = new ArrayList<>();
         tareas.add(() -> {
-            mesasPersonal.cerrar(mesero, sesion);
+            mesasPersonal.cerrar(mesero, sesion, true);
             return null;
         });
         for (int i = 1; i < PERSONAS; i++) {

@@ -20,6 +20,7 @@ import com.sant1sz.parche.repository.CategoriaRepository;
 import com.sant1sz.parche.repository.ComensalRepository;
 import com.sant1sz.parche.repository.ItemPedidoRepository;
 import com.sant1sz.parche.repository.MesaRepository;
+import com.sant1sz.parche.repository.PagoComensalRepository;
 import com.sant1sz.parche.repository.PedidoRepository;
 import com.sant1sz.parche.repository.ProductoRepository;
 import com.sant1sz.parche.repository.SesionMesaRepository;
@@ -56,6 +57,7 @@ public class PedidosComensalService {
     private final ItemPedidoRepository items;
     private final PedidoRepository pedidos;
     private final MesaRepository mesas;
+    private final PagoComensalRepository pagosComensal;
     private final ApplicationEventPublisher avisos;
     private final Clock reloj;
 
@@ -67,6 +69,7 @@ public class PedidosComensalService {
             ItemPedidoRepository items,
             PedidoRepository pedidos,
             MesaRepository mesas,
+            PagoComensalRepository pagosComensal,
             ApplicationEventPublisher avisos,
             Clock reloj) {
         this.categorias = categorias;
@@ -76,6 +79,7 @@ public class PedidosComensalService {
         this.items = items;
         this.pedidos = pedidos;
         this.mesas = mesas;
+        this.pagosComensal = pagosComensal;
         this.avisos = avisos;
         this.reloj = reloj;
     }
@@ -345,6 +349,10 @@ public class PedidosComensalService {
         SesionMesa sesion = sesionActiva(actual);
         if (sesion.getEstado() != EstadoSesion.ABIERTA) {
             throw ConflictoException.cuentaPedida();
+        }
+        // Su parte ya está cubierta por un pago: lo nuevo no se podría cobrar (un pago por persona).
+        if (pagosComensal.existsByIdIdComensal(actual.idComensal())) {
+            throw ConflictoException.partePagada();
         }
         return sesion;
     }

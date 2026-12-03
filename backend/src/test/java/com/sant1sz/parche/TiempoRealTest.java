@@ -99,6 +99,8 @@ class TiempoRealTest {
     void borrarLoCreado() throws Exception {
         abiertos.forEach(ClienteSse::close);
         reloj.reiniciar();
+        jdbc.update("delete from pago_rechazado");
+        jdbc.update("delete from pago");
         jdbc.update("delete from item_pedido");
         jdbc.update("delete from pedido");
         jdbc.update("delete from comensal");
@@ -247,6 +249,30 @@ class TiempoRealTest {
             assertThat(post("/api/personal/sesiones/%d/confirmar".formatted(sesion), cookieMesero,
                     "{\"comensales\": [" + idAna + "]}")).isEqualTo(200);
             anaEnVivo.esperar(TiempoRealService.EVENTO_MESA, PRONTO);
+        }
+
+        @Test
+        @DisplayName("un pago y su confirmación avisan a la mesa y al personal")
+        void pagos() throws Exception {
+            String cookieMesero = ingresar(UsuariosDemo.CORREO_MESERO);
+            String ana = unirse(MESA_1, "Ana");
+            long idAna = jdbc.queryForObject("select id from comensal where nombre = 'Ana'", Long.class);
+            post("/api/personal/sesiones/%d/confirmar".formatted(sesionDe(MESA_1)), cookieMesero, "{\"comensales\": [" + idAna + "]}");
+            post("/api/comensal/carrito", ana, "{\"idProducto\": %d, \"cantidad\": 1}".formatted(producto("Tinto")));
+            post("/api/comensal/pedidos", ana, "");
+            ClienteSse beto = conectado("/api/comensal/eventos", unirse(MESA_1, "Beto"));
+            ClienteSse mesero = conectado("/api/personal/eventos", cookieMesero);
+            vaciar(beto, mesero);
+
+            assertThat(post("/api/comensal/pagos", ana,
+                    "{\"comensales\": [%d], \"montoVisto\": 3500, \"propina\": 0, \"metodo\": \"BREB\"}".formatted(idAna)))
+                    .isEqualTo(200);
+            beto.esperar(TiempoRealService.EVENTO_MESA, PRONTO);
+            mesero.esperar(TiempoRealService.EVENTO_MESAS, PRONTO);
+
+            long pago = jdbc.queryForObject("select id from pago where id_comensal_pagador = ?", Long.class, idAna);
+            assertThat(post("/api/personal/pagos/%d/confirmar".formatted(pago), cookieMesero, "")).isEqualTo(200);
+            beto.esperar(TiempoRealService.EVENTO_MESA, PRONTO);
         }
 
         @Test

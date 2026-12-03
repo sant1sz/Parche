@@ -24,6 +24,7 @@ import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /**
@@ -114,6 +115,15 @@ public class ManejadorErrores extends ResponseEntityExceptionHandler {
         return handleExceptionInternal(ex, cuerpo, new HttpHeaders(), HttpStatus.CONFLICT, request);
     }
 
+    @ExceptionHandler(CierreConPendientesException.class)
+    ResponseEntity<Object> cierreConPendientes(CierreConPendientesException ex, WebRequest request) {
+        ProblemDetail cuerpo = problema(HttpStatus.CONFLICT, "CIERRE_CON_PENDIENTES", ex.getMessage());
+        cuerpo.setProperty("sinPagar", ex.getSinPagar());
+        cuerpo.setProperty("pagosPorConfirmar", ex.getPagosPorConfirmar());
+        cuerpo.setProperty("pedidosSinEntregar", ex.getPedidosSinEntregar());
+        return handleExceptionInternal(ex, cuerpo, new HttpHeaders(), HttpStatus.CONFLICT, request);
+    }
+
     @ExceptionHandler(DatoInvalidoException.class)
     ResponseEntity<Object> datoInvalido(DatoInvalidoException ex, WebRequest request) {
         return validacion(ex, List.of(new ErrorCampo(ex.getCampo(), ex.getMessage())), new HttpHeaders(), request);
@@ -170,6 +180,15 @@ public class ManejadorErrores extends ResponseEntityExceptionHandler {
     }
 
     /** Cuerpos de petición con @Valid que no pasan la validación. */
+    /** Un archivo de más de 1 MB (la imagen del QR de Bre-B). */
+    @Override
+    protected ResponseEntity<Object> handleMaxUploadSizeExceededException(
+            MaxUploadSizeExceededException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        ProblemDetail cuerpo = problema(HttpStatus.PAYLOAD_TOO_LARGE, "ARCHIVO_DEMASIADO_GRANDE",
+                "La imagen no puede pesar más de 1 MB.");
+        return handleExceptionInternal(ex, cuerpo, headers, HttpStatus.PAYLOAD_TOO_LARGE, request);
+    }
+
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(
             MethodArgumentNotValidException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {

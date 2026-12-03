@@ -2,15 +2,20 @@ package com.sant1sz.parche.controller;
 
 import com.sant1sz.parche.config.ComensalActual;
 import com.sant1sz.parche.dto.CambiarItemRequest;
+import com.sant1sz.parche.dto.CuentaComensalResponse;
 import com.sant1sz.parche.dto.ItemCarritoRequest;
 import com.sant1sz.parche.dto.MenuComensalResponse;
 import com.sant1sz.parche.dto.MesaComensalResponse;
+import com.sant1sz.parche.dto.PagoRequest;
 import com.sant1sz.parche.dto.SesionComensalResponse;
+import com.sant1sz.parche.model.QrPago;
 import com.sant1sz.parche.service.CookiesComensal;
+import com.sant1sz.parche.service.CuentaService;
 import com.sant1sz.parche.service.MesaService;
 import com.sant1sz.parche.service.PedidosComensalService;
 import com.sant1sz.parche.service.TiempoRealService;
 import jakarta.validation.Valid;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -33,13 +38,49 @@ public class ComensalController {
     private final PedidosComensalService pedidos;
     private final CookiesComensal cookies;
     private final TiempoRealService tiempoReal;
+    private final CuentaService cuentas;
 
     public ComensalController(
-            MesaService mesaService, PedidosComensalService pedidos, CookiesComensal cookies, TiempoRealService tiempoReal) {
+            MesaService mesaService,
+            PedidosComensalService pedidos,
+            CookiesComensal cookies,
+            TiempoRealService tiempoReal,
+            CuentaService cuentas) {
         this.mesaService = mesaService;
         this.pedidos = pedidos;
         this.cookies = cookies;
         this.tiempoReal = tiempoReal;
+        this.cuentas = cuentas;
+    }
+
+    /** La cuenta de la mesa: la parte de cada persona, quién pagó qué y cómo pagar. */
+    @GetMapping("/cuenta")
+    public CuentaComensalResponse cuenta(ComensalActual comensal) {
+        return cuentas.cuenta(comensal);
+    }
+
+    /** "Pedir la cuenta": la mesa deja de pedir y el mesero lo ve. */
+    @PostMapping("/cuenta/pedir")
+    public CuentaComensalResponse pedirCuenta(ComensalActual comensal) {
+        cuentas.pedirCuenta(comensal);
+        return cuentas.cuenta(comensal);
+    }
+
+    /** Paga unas partes (la suya, la de otros o ambas) y avisa al mesero, que confirma después. */
+    @PostMapping("/pagos")
+    public CuentaComensalResponse pagar(ComensalActual comensal, @Valid @RequestBody PagoRequest solicitud) {
+        cuentas.pagar(comensal, solicitud);
+        return cuentas.cuenta(comensal);
+    }
+
+    /** La imagen del QR de Bre-B del negocio de la mesa (y de ningún otro). */
+    @GetMapping("/cuenta/qr")
+    public ResponseEntity<byte[]> qr(ComensalActual comensal) {
+        QrPago qr = cuentas.qr(comensal.idNegocio());
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(qr.getTipoContenido()))
+                .cacheControl(CacheControl.noCache().cachePrivate())
+                .body(qr.getContenido());
     }
 
     /**
