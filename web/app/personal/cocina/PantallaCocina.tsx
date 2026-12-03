@@ -7,7 +7,7 @@ import { Logotipo } from "@/components/Logotipo";
 import { NotaItem } from "@/components/NotaItem";
 import { ErrorApi } from "@/lib/api";
 import { accionDeCocina, pedidosDeLaCocina, type AccionCocina, type Cocina, type LineaPedido, type PedidoCocina } from "@/lib/cocina";
-import { DESHACER_MS, espera, idsNuevos, llegaronNuevos, segundosParaEnviar, textoDelEstado, tituloDeLaPestana } from "@/lib/cocina-logica";
+import { DESHACER_MS, accionSigueValida, espera, idsNuevos, llegaronNuevos, segundosParaEnviar, textoDelEstado, tituloDeLaPestana } from "@/lib/cocina-logica";
 import { type EstadoEnVivo } from "@/lib/en-vivo";
 import { RUTA_INGRESO, RUTA_INICIO, usuarioActual, type UsuarioSesion } from "@/lib/sesion";
 import { activarTimbre, sonarTimbre } from "@/lib/timbre";
@@ -53,10 +53,29 @@ export function PantallaCocina() {
   const version = useRef(0);
   const terminada = useRef(false);
   const temporizadores = useRef(new Map<number, number>());
+  // Copia de los pendientes para mostrar(), que no se vuelve a crear en cada render.
+  const pendientesRef = useRef<ReadonlyMap<number, Pendiente>>(new Map());
+  useEffect(() => {
+    pendientesRef.current = pendientes;
+  }, [pendientes]);
 
   const mostrar = useCallback((usuario: UsuarioSesion | null, cocina: Cocina) => {
     if (enTurnoRef.current && llegaronNuevos(conocidos.current, cocina).length > 0) sonarTimbre();
     conocidos.current = new Set(idsNuevos(cocina));
+    // Un "Listo" o "Entregado" en cuenta regresiva que ya no aplica (lo canceló el mesero, otra pantalla
+    // lo movió) se descarta: la tarjeta muestra lo que de verdad pasó y no se envía un 409 seguro.
+    const vencidos = [...pendientesRef.current].filter(([id, p]) => !accionSigueValida(cocina, id, p.accion)).map(([id]) => id);
+    if (vencidos.length > 0) {
+      vencidos.forEach((id) => {
+        window.clearTimeout(temporizadores.current.get(id));
+        temporizadores.current.delete(id);
+      });
+      setPendientes((p) => {
+        const otro = new Map(p);
+        vencidos.forEach((id) => otro.delete(id));
+        return otro;
+      });
+    }
     setAhora(Date.now());
     setEstado((anterior) => {
       const quien = usuario ?? (anterior.tipo === "listo" ? anterior.usuario : null);
@@ -164,9 +183,13 @@ export function PantallaCocina() {
 
   async function hacer(idPedido: number, accion: AccionCocina) {
     setEnviando((s) => new Set(s).add(idPedido));
-    version.current++;
+    // Cada acción tiene su número: si mientras tanto empezó otra (o una recarga), esta respuesta puede
+    // ser más vieja que lo que ya se ve. No se aplica, y se pide el estado de ahora.
+    const mia = ++version.current;
     try {
-      mostrar(null, await accionDeCocina(idPedido, accion));
+      const cocina = await accionDeCocina(idPedido, accion);
+      if (version.current === mia) mostrar(null, cocina);
+      else void cargar();
     } catch (e) {
       if (e instanceof ErrorApi && e.status === 401) {
         window.location.replace(`${RUTA_INGRESO}?siguiente=/personal/cocina`);

@@ -52,6 +52,17 @@ export function espera(desdeIso: string, ahora: number): string {
   return resto === 0 ? `${horas} h` : `${horas} h ${resto} min`;
 }
 
+/**
+ * Si un "Listo" o un "Entregado" que espera su cuenta regresiva todavía tiene sentido con lo que hay en
+ * la pantalla: el pedido sigue ahí, no está cancelado y está en un estado desde el que esa acción vale.
+ */
+export function accionSigueValida(cocina: Cocina, idPedido: number, accion: "listo" | "entregado"): boolean {
+  if (accion === "entregado") return cocina.listos.some((p) => p.id === idPedido && !p.cancelado);
+  return cocina.mesas.some((m) =>
+    m.pedidos.some((p) => p.id === idPedido && !p.cancelado && (p.estado === "RECIBIDO" || p.estado === "EN_PREPARACION")),
+  );
+}
+
 /** Segundos que quedan para enviar un cambio con "Deshacer" (al menos 1 mientras no vence). */
 export function segundosParaEnviar(vence: number, ahora: number): number {
   return Math.max(0, Math.ceil((vence - ahora) / 1000));

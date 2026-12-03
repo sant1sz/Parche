@@ -243,6 +243,22 @@ function TarjetaMesa({
     }
   }
 
+  /**
+   * Entregar o cancelar un pedido. Si ya cambió en otra pantalla (409), se traen las mesas y se cierra
+   * la confirmación: lo que se ve pasa a ser lo de ahora, con el mensaje del error.
+   */
+  async function conPedidoAlDia(accion: () => Promise<MesaPersonal>): Promise<MesaPersonal> {
+    try {
+      return await accion();
+    } catch (e) {
+      if (e instanceof ErrorApi && (e.codigo === "ESTADO_DESACTUALIZADO" || e.codigo === "MESA_CERRADA")) {
+        setCancelando(null);
+        void alRecargar();
+      }
+      throw e;
+    }
+  }
+
   const pendientes = mesa.comensales.filter((c) => !c.confirmado);
 
   return (
@@ -359,7 +375,7 @@ function TarjetaMesa({
                     <button
                       type="button"
                       disabled={ocupado}
-                      onClick={() => hacer(async () => alCambiar(await entregarPedido(pedido.id)))}
+                      onClick={() => hacer(async () => alCambiar(await conPedidoAlDia(() => entregarPedido(pedido.id))))}
                       className="h-11 rounded-md bg-ink px-3 text-label text-on-ink disabled:opacity-70"
                     >
                       Entregado
@@ -368,6 +384,7 @@ function TarjetaMesa({
                     cancelando !== pedido.id && (
                       <button
                         type="button"
+                        disabled={ocupado}
                         onClick={() => setCancelando(pedido.id)}
                         className="h-11 rounded-md bg-surface px-3 text-label"
                       >
@@ -387,7 +404,7 @@ function TarjetaMesa({
                         disabled={ocupado}
                         onClick={() =>
                           hacer(async () => {
-                            alCambiar(await cancelarPedido(pedido.id));
+                            alCambiar(await conPedidoAlDia(() => cancelarPedido(pedido.id)));
                             setCancelando(null);
                           })
                         }

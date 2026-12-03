@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Cocina, PedidoCocina } from "./cocina.ts";
-import { espera, idsNuevos, llegaronNuevos, segundosParaEnviar, textoDelEstado, tituloDeLaPestana } from "./cocina-logica.ts";
+import { accionSigueValida, espera, idsNuevos, llegaronNuevos, segundosParaEnviar, textoDelEstado, tituloDeLaPestana } from "./cocina-logica.ts";
 
 function pedido(id: number, estado: PedidoCocina["estado"], cancelado = false): PedidoCocina {
   return { id, idSesion: 1, numeroMesa: 4, estado, visibleDesde: "2026-12-03T12:00:00Z", listoEn: null, cancelado, lineas: [] };
@@ -53,4 +53,16 @@ test("cuánto lleva, corto para leerse de lejos", () => {
   assert.equal(espera(desde, t(60)), "1 h");
   assert.equal(espera(desde, t(65)), "1 h 5 min");
   assert.equal(espera(desde, t(-2)), "ahora");
+});
+
+test("un Listo o un Entregado pendiente deja de valer si el pedido cambió o se canceló", () => {
+  const listo = { ...pedido(9, "LISTO"), listoEn: "2026-12-03T12:05:00Z" };
+  const c = cocina([pedido(1, "RECIBIDO"), pedido(2, "EN_PREPARACION"), pedido(3, "EN_PREPARACION", true)], [listo]);
+  assert.equal(accionSigueValida(c, 1, "listo"), true);
+  assert.equal(accionSigueValida(c, 2, "listo"), true);
+  assert.equal(accionSigueValida(c, 3, "listo"), false, "el mesero lo canceló");
+  assert.equal(accionSigueValida(c, 9, "listo"), false, "ya está listo");
+  assert.equal(accionSigueValida(c, 9, "entregado"), true);
+  assert.equal(accionSigueValida(c, 2, "entregado"), false);
+  assert.equal(accionSigueValida(c, 42, "listo"), false, "ya no está en la pantalla");
 });
