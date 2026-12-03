@@ -24,11 +24,14 @@ El proyecto se construye por fases. Fase actual: **1. Pedido a la mesa (MVP)**. 
 | Backend | Java 21, Spring Boot 4.2 (Web MVC, Data JPA, Validation, Security con JWT), Maven |
 | Base de datos | PostgreSQL 18; el esquema se maneja solo con migraciones de Flyway (`ddl-auto=validate`) |
 | Web | Next.js 16 con TypeScript, App Router, Tailwind CSS 4 e íconos de Lucide |
+| Tiempo real | Server-Sent Events: `SseEmitter` de Spring Web MVC y `EventSource` del navegador, sin dependencias extra. Los eventos solo avisan; la web recarga con los GET de siempre |
 | Pruebas | JUnit 5 y Testcontainers con PostgreSQL real |
 | CI | GitHub Actions |
 | Local | PostgreSQL con Docker Compose |
 
-Llegan en fases siguientes: WebSocket/STOMP (fase 1) y Spring AI con Gemini (fase 4).
+Llega en una fase siguiente: Spring AI con Gemini (fase 4).
+
+El tiempo real usa SSE y no WebSocket/STOMP, como se pensó al principio. Todo el tráfico va del servidor a la web (los cambios ya van por la API REST). SSE es una petición HTTP normal: pasa por el rewrite de Next y por un proxy sin configuración especial, y usa las mismas cookies y filtros de seguridad que cualquier GET.
 
 ## Estructura
 
@@ -214,6 +217,17 @@ Todos con la cookie del comensal. Las respuestas del carrito y de "Pedir" devuel
 | `DELETE /api/comensal/carrito/{idItem}` | Quita una línea del carrito propio. |
 | `POST /api/comensal/pedidos` | "Pedir": envía todo el carrito propio como un pedido. Responde 409 con el carrito vacío (`CARRITO_VACIO`), con la cuenta pedida (`CUENTA_PEDIDA`) o con productos que se agotaron (`PRODUCTO_NO_DISPONIBLE`, con la lista `items`). |
 
+### Tiempo real
+
+Dos conexiones de Server-Sent Events (`text/event-stream`). Ver la sección [Tiempo real](#tiempo-real-1).
+
+| Endpoint | Quién | Eventos |
+| --- | --- | --- |
+| `GET /api/comensal/eventos` | Comensal (cookie del comensal) | `mesa`: cambió algo en su mesa. `fin`: su lugar o la mesa terminó. |
+| `GET /api/personal/eventos` | Mesero o dueño | `mesas` con `{ "idSesion" }`: cambió una mesa de su negocio. `reconectar`: abrir otra conexión ya (a la mitad de la vida de la sesión). `fin`: la sesión ya no vale. |
+
+Las dos envían `conectada` al abrir y un comentario vacío cada 20 s. Sin sesión válida responden 401; con el rol de cocina, 403 (tendrá su canal en el bloque 7); con demasiadas conexiones abiertas, 429 (`DEMASIADAS_CONEXIONES`: 3 por comensal, 5 por persona del personal).
+
 ### Errores
 
 Todos los errores usan el mismo cuerpo ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457), `application/problem+json`), con textos en español:
@@ -289,6 +303,24 @@ Ninguna contraseña ni hash está en el repositorio. Si cambias la variable, el 
 - **Actividad.** Los cambios en el carrito y los pedidos mantienen viva la sesión, siempre que el mesero ya haya confirmado a alguien en la mesa.
 - **Área segura del iPhone.** La web ocupa toda la pantalla (`viewport-fit=cover`). El contenido respeta el notch y los bordes, y el pie fijo usa `pb-segura`.
 
+## Tiempo real
+
+La mesa y el mesero ven los cambios al instante, con Server-Sent Events: `SseEmitter` en el backend y `EventSource` en la web, sin dependencias extra.
+
+- **Los eventos solo avisan.** No llevan nombres ni montos. Quien los recibe vuelve a pedir lo suyo con los GET de siempre (`/api/comensal/mesa`, `/api/personal/mesas`), que aplican lo que cada uno puede ver. Los avisos seguidos se juntan en una sola recarga.
+- **Salen después del commit** (`@TransactionalEventListener`): nunca se avisa de algo que se deshizo, y quien recarga ya ve el cambio.
+- **Aislamiento.** La mesa y el negocio de cada conexión salen de la sesión autenticada, nunca de la petición. Un comensal recibe solo lo de su mesa; el personal, solo lo de su negocio.
+- **Cortes.** Al quitar a alguien se cierra su conexión, y al cerrar la mesa, las de todos. Cada 20 s un latido revalida todas las conexiones con las mismas reglas de cada petición (lugar vigente, mesa no abandonada, usuario activo con el rol y el negocio de siempre) y corta las que ya no valen.
+- **Sesión del personal.** El servidor cierra su conexión a la mitad de la vida del token con el evento `reconectar`. La reconexión pasa por el filtro de renovación y recibe una cookie nueva, como cualquier petición: quien solo mira la pantalla no termina en el ingreso.
+- **La base de datos.** Una conexión abierta no ocupa una conexión del pool (`spring.jpa.open-in-view=false`). Solo el latido toma una, un momento, para revalidar a todos.
+- **En la web** (`lib/en-vivo.ts`):
+  - Al abrir o reabrir la conexión se recarga el estado completo.
+  - `EventSource` no dice el código HTTP de un error. Ante un error, la web consulta el GET normal: si la sesión terminó (401), muestra su pantalla y no reintenta. Si fue la red o el servidor, reintenta con espera creciente (1, 2, 4… hasta 30 s) y, mientras tanto, vuelve a la actualización periódica (10 s en la mesa, 15 s en el mesero). Conectada, la actualización periódica es cada minuto, de respaldo.
+  - Safari corta la conexión con la pestaña en segundo plano y al volver la sigue mostrando abierta. Por eso la web la cierra al ocultarse y abre otra de inmediato al volver (también desde el historial y al volver la red), aunque la vieja parezca abierta.
+  - El mesero ve "En vivo" o "Reconectando".
+- **A través del rewrite de Next.** La respuesta lleva `Cache-Control: no-cache, no-transform`: sin `no-transform`, Next la comprime y entrega los eventos todos juntos al cerrar. El latido (20 s) es menor que los 30 s tras los que el proxy de Next corta una conexión sin tráfico. Funciona igual por la IP de la red local (`DEV_ORIGENES`).
+- **Ajustes** (`parche.tiempo-real.*`, con valores por defecto): `latido`, `duracion-maxima` (30 min), `maximo-por-comensal`, `maximo-por-usuario` y `maximo-total`.
+
 ## Base de datos y datos de ejemplo
 
 - El esquema se define **solo** con migraciones versionadas en `db/migration` (`V{n}__descripcion.sql`). Las migraciones ya aplicadas no se editan.
@@ -330,7 +362,7 @@ cd backend
 .\mvnw.cmd verify
 ```
 
-Son pruebas de integración contra un PostgreSQL 18 real en Testcontainers, así que Docker tiene que estar corriendo. Cubren los endpoints del menú y de la mesa (éxito, 404, validaciones, negocios y mesas inactivos, aislamiento entre negocios), el cuerpo de error uniforme, el resultado de las migraciones, las restricciones del modelo de pedidos (una sesión por mesa, nada mezclado entre negocios ni mesas, límites del QR), los pagos que cubren a uno o varios comensales, la sesión del personal (ingreso, renovación, vencimiento, límite de intentos y permisos por rol) la sesión de mesa (entrar, recuperar el lugar, escaneos simultáneos, confirmar, quitar, cerrar y cierres por inactividad) y el carrito y los pedidos (sumar, notas, límites, agotados, retención, actividad y doble toque en "Pedir").
+Son pruebas de integración contra un PostgreSQL 18 real en Testcontainers, así que Docker tiene que estar corriendo. Cubren los endpoints del menú y de la mesa (éxito, 404, validaciones, negocios y mesas inactivos, aislamiento entre negocios), el cuerpo de error uniforme, el resultado de las migraciones, las restricciones del modelo de pedidos (una sesión por mesa, nada mezclado entre negocios ni mesas, límites del QR), los pagos que cubren a uno o varios comensales, la sesión del personal (ingreso, renovación, vencimiento, límite de intentos y permisos por rol) la sesión de mesa (entrar, recuperar el lugar, escaneos simultáneos, confirmar, quitar, cerrar y cierres por inactividad) el carrito y los pedidos (sumar, notas, límites, agotados, retención, actividad y doble toque en "Pedir") y el tiempo real (con un servidor real: quién se conecta, qué evento le llega a quién, aislamiento entre mesas y negocios, que una operación fallida no avisa, cortes al quitar, al cerrar, por abandono o por usuario desactivado, la reconexión a la mitad de la sesión del personal y que más conexiones que el pool de la base no lo ocupan).
 
 Para la web:
 
