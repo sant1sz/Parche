@@ -21,10 +21,10 @@ Fase actual: **1. Pedido a la mesa (MVP)**
 
 ## Stack
 
-- **Backend:** Java 21, Spring Boot 4 (Web, Data JPA, Validation, Security, WebSocket), Maven.
+- **Backend:** Java 21, Spring Boot 4 (Web, Data JPA, Validation, Security), Maven.
 - **Base de datos:** PostgreSQL. El esquema se maneja SOLO con migraciones de Flyway (`spring.jpa.hibernate.ddl-auto=validate`).
 - **Frontend:** Next.js con TypeScript, App Router, Tailwind CSS. Es una PWA.
-- **Tiempo real:** WebSocket con STOMP.
+- **Tiempo real:** Server-Sent Events (`SseEmitter` de Spring Web MVC y `EventSource` del navegador), sin dependencias extra. Los eventos solo avisan que algo cambió; la web recarga con los GET de siempre.
 - **Autenticación:** personal con correo y contraseña (JWT); clientes con código por WhatsApp (fase 3).
 - **IA (fase 4):** Spring AI + Gemini.
 - **Pruebas:** JUnit 5 y Testcontainers (PostgreSQL real) en el backend.
