@@ -39,4 +39,7 @@ public interface ItemPedidoRepository extends JpaRepository<ItemPedido, Long> {
             where i.idNegocio = :idNegocio and i.idSesion in :sesiones
             group by i.idComensal""")
     List<Object[]> totalesPorComensal(@Param("idNegocio") Long idNegocio, @Param("sesiones") Collection<Long> sesiones);
+
+    /** Las líneas de estos pedidos, en el orden en que se agregaron. */
+    List<ItemPedido> findByIdPedidoInOrderByIdAsc(Collection<Long> idsPedido);
 }

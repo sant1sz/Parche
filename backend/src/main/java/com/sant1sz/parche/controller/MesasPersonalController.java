@@ -4,6 +4,8 @@ import com.sant1sz.parche.config.UsuarioAutenticado;
 import com.sant1sz.parche.dto.ConfirmarComensalesRequest;
 import com.sant1sz.parche.dto.MesaPersonalResponse;
 import com.sant1sz.parche.dto.RetirarComensalRequest;
+import com.sant1sz.parche.model.Pedido;
+import com.sant1sz.parche.service.CocinaService;
 import com.sant1sz.parche.service.MesasPersonalService;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -24,9 +26,25 @@ import org.springframework.web.bind.annotation.RestController;
 public class MesasPersonalController {
 
     private final MesasPersonalService mesas;
+    private final CocinaService cocina;
 
-    public MesasPersonalController(MesasPersonalService mesas) {
+    public MesasPersonalController(MesasPersonalService mesas, CocinaService cocina) {
         this.mesas = mesas;
+        this.cocina = cocina;
+    }
+
+    /** El mesero llevó a la mesa un pedido listo. Responde la mesa actualizada. */
+    @PostMapping("/pedidos/{idPedido}/entregado")
+    public MesaPersonalResponse entregado(@AuthenticationPrincipal UsuarioAutenticado usuario, @PathVariable Long idPedido) {
+        Pedido pedido = cocina.entregar(usuario, idPedido);
+        return mesas.mesa(usuario, pedido.getIdSesion());
+    }
+
+    /** Cancela un pedido que todavía no está listo. La cocina lo ve tachado hasta "Entendido". */
+    @PostMapping("/pedidos/{idPedido}/cancelar")
+    public MesaPersonalResponse cancelar(@AuthenticationPrincipal UsuarioAutenticado usuario, @PathVariable Long idPedido) {
+        Pedido pedido = cocina.cancelar(usuario, idPedido);
+        return mesas.mesa(usuario, pedido.getIdSesion());
     }
 
     @GetMapping("/mesas")

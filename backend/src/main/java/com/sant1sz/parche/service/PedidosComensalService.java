@@ -226,6 +226,10 @@ public class PedidosComensalService {
         Pedido pedido = pedidos.save(new Pedido(actual.idNegocio(), actual.idSesion(), actual.idComensal(), ahora));
         carrito.forEach(i -> i.enviar(pedido.getId(), productosPorId.get(i.getIdProducto())));
         registrarActividad(sesion, ahora);
+        // La cocina lo ve ya si el comensal está confirmado; si no, cuando el mesero lo confirme.
+        if (comensales.findById(actual.idComensal()).map(Comensal::confirmado).orElse(false)) {
+            avisos.publishEvent(new AvisoTiempoReal.CambioEnCocina(actual.idNegocio(), actual.idSesion()));
+        }
         avisarCambio(actual);
         return vista(actual);
     }

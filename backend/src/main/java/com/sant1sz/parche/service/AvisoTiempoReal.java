@@ -17,6 +17,13 @@ public sealed interface AvisoTiempoReal {
     record CambioEnMesa(Long idNegocio, Long idSesion) implements AvisoTiempoReal {
     }
 
+    /**
+     * Cambió lo que ve la cocina: un pedido se volvió visible (lo envió un comensal confirmado, o el
+     * mesero confirmó a quien lo tenía retenido), cambió de estado o se canceló.
+     */
+    record CambioEnCocina(Long idNegocio, Long idSesion) implements AvisoTiempoReal {
+    }
+
     /** El lugar de un comensal terminó (lo quitaron): se cierran sus conexiones. */
     record LugarTerminado(Long idNegocio, Long idSesion, Long idComensal) implements AvisoTiempoReal {
     }

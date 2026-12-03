@@ -47,6 +47,10 @@ public class Pedido {
     @Column(name = "cancelado_en")
     private Instant canceladoEn;
 
+    /** Cuándo la cocina tocó "Entendido" en la cancelación (V4). */
+    @Column(name = "cancelacion_vista_en")
+    private Instant cancelacionVistaEn;
+
     protected Pedido() {
     }
 
@@ -126,6 +130,20 @@ public class Pedido {
 
     public Instant getEntregadoEn() {
         return entregadoEn;
+    }
+
+    /** La cocina vio la cancelación ("Entendido"). Solo en pedidos cancelados; la segunda vez no cambia nada. */
+    public void marcarCancelacionVista(Instant ahora) {
+        if (estado != EstadoPedido.CANCELADO) {
+            throw new IllegalStateException("Solo se marca como vista la cancelación de un pedido cancelado.");
+        }
+        if (cancelacionVistaEn == null) {
+            cancelacionVistaEn = ahora.isBefore(canceladoEn) ? canceladoEn : ahora;
+        }
+    }
+
+    public Instant getCancelacionVistaEn() {
+        return cancelacionVistaEn;
     }
 
     public Instant getCanceladoEn() {
