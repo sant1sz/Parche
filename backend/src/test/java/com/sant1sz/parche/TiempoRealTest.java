@@ -362,7 +362,8 @@ class TiempoRealTest {
         assertThat(tiempoReal.abiertas()).isGreaterThan(POOL);
 
         HikariDataSource pool = (HikariDataSource) baseDeDatos;
-        assertThat(pool.getHikariPoolMXBean().getActiveConnections()).as("conexiones a la base en uso").isZero();
+        // Como máximo la del latido, que revalida con una conexión a la vez (puede coincidir con esta medición).
+        assertThat(pool.getHikariPoolMXBean().getActiveConnections()).as("conexiones a la base en uso").isLessThanOrEqualTo(1);
         HttpResponse<String> menu = http.send(
                 HttpRequest.newBuilder(url("/api/comensal/menu")).header("Cookie", ana).timeout(Duration.ofSeconds(5)).build(),
                 HttpResponse.BodyHandlers.ofString());
