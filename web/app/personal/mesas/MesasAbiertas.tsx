@@ -7,8 +7,10 @@ import { Avatar, colorFijo } from "@/components/Avatar";
 import { Logotipo } from "@/components/Logotipo";
 import { ErrorApi } from "@/lib/api";
 import {
+  cancelarPedido,
   cerrarMesa,
   confirmarComensales,
+  entregarPedido,
   hace,
   mesasAbiertas,
   retirarComensal,
@@ -17,6 +19,8 @@ import {
   type MesaPersonal,
 } from "@/lib/mesa";
 import { type EstadoEnVivo } from "@/lib/en-vivo";
+import { NotaItem } from "@/components/NotaItem";
+import { textoDelEstado } from "@/lib/cocina-logica";
 import { avisoAlQuitar } from "@/lib/retirar";
 import { useEnVivo } from "@/lib/use-en-vivo";
 import { RUTA_INGRESO, RUTA_INICIO, usuarioActual, type UsuarioSesion } from "@/lib/sesion";
@@ -201,6 +205,8 @@ function TarjetaMesa({
   // Al preguntar si se quita a alguien se guarda lo que el mesero ve en ese momento: el aviso muestra
   // eso, y eso se envía al servidor, aunque la actualización de cada 15 s traiga otros valores.
   const [preguntando, setPreguntando] = useState<"cerrar" | { id: number; visto: ComensalMesa } | null>(null);
+  // Pedido cuya cancelación se está confirmando.
+  const [cancelando, setCancelando] = useState<number | null>(null);
 
   async function hacer(accion: () => Promise<void>) {
     setOcupado(true);
@@ -325,6 +331,81 @@ function TarjetaMesa({
           );
         })}
       </ul>
+
+      {mesa.pedidos.length > 0 && (
+        <section aria-labelledby={`cocina-${mesa.idSesion}`} className="flex flex-col gap-2">
+          <h3 id={`cocina-${mesa.idSesion}`} className="text-heading">
+            En la cocina
+          </h3>
+          <ul className="flex flex-col">
+            {mesa.pedidos.map((pedido) => (
+              <li key={pedido.id} className="flex flex-col gap-3 border-b border-line py-3 last:border-b-0">
+                <div className="flex items-start gap-3">
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span className="text-label">
+                      {pedido.estado === "LISTO" ? "Listo para llevar" : textoDelEstado(pedido.estado, false)}
+                      <span className="text-ink-muted">, de {pedido.comensal}</span>
+                    </span>
+                    <ul className="flex flex-col gap-1 text-small">
+                      {pedido.lineas.map((linea, i) => (
+                        <li key={i}>
+                          {linea.cantidad} × {linea.producto}
+                          <NotaItem nota={linea.nota} />
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  {pedido.estado === "LISTO" ? (
+                    <button
+                      type="button"
+                      disabled={ocupado}
+                      onClick={() => hacer(async () => alCambiar(await entregarPedido(pedido.id)))}
+                      className="h-11 rounded-md bg-ink px-3 text-label text-on-ink disabled:opacity-70"
+                    >
+                      Entregado
+                    </button>
+                  ) : (
+                    cancelando !== pedido.id && (
+                      <button
+                        type="button"
+                        onClick={() => setCancelando(pedido.id)}
+                        className="h-11 rounded-md bg-surface px-3 text-label"
+                      >
+                        Cancelar pedido
+                      </button>
+                    )
+                  )}
+                </div>
+                {cancelando === pedido.id && (
+                  <div className="flex flex-col gap-3 rounded-md border border-line p-3">
+                    <p className="text-body" role="status">
+                      ¿Cancelar el pedido de {pedido.comensal}? La cocina verá que se canceló.
+                    </p>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={ocupado}
+                        onClick={() =>
+                          hacer(async () => {
+                            alCambiar(await cancelarPedido(pedido.id));
+                            setCancelando(null);
+                          })
+                        }
+                        className="h-11 rounded-md bg-surface px-3 text-label"
+                      >
+                        Sí, cancelar
+                      </button>
+                      <button type="button" onClick={() => setCancelando(null)} className="h-11 rounded-md px-3 text-label text-ink-muted">
+                        No
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {error && (
         <p role="alert" className="flex items-start gap-3 text-small text-danger">

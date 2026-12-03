@@ -14,7 +14,7 @@ type Estado =
 
 /**
  * Inicio provisional del personal: confirma con quién está la sesión. Las pantallas de trabajo
- * (cocina, mesas, panel) llegan en los próximos bloques.
+ * (panel del dueño) llegan en la fase 2.
  */
 export function InicioPersonal() {
   const [estado, setEstado] = useState<Estado>({ tipo: "cargando" });
@@ -88,7 +88,11 @@ export function InicioPersonal() {
         <h1 className="text-display">Hola, {primerNombre}</h1>
         <p className="text-body text-ink-muted">
           Ingresaste como {NOMBRE_DEL_ROL[usuario.rol].toLowerCase()} en {usuario.negocio.nombre}.
-          {usuario.rol === "COCINA" ? " La pantalla de la cocina aparecerá aquí." : " Desde aquí puedes ver las mesas abiertas."}
+          {usuario.rol === "COCINA"
+            ? " Desde aquí abres la pantalla de la cocina."
+            : usuario.rol === "DUENO"
+              ? " Desde aquí ves las mesas abiertas y la cocina."
+              : " Desde aquí puedes ver las mesas abiertas."}
         </p>
       </main>
 
@@ -99,6 +103,16 @@ export function InicioPersonal() {
             className="flex h-14 w-full items-center justify-center rounded-lg bg-accent px-4 text-label text-on-accent md:w-auto"
           >
             Ver las mesas
+          </Link>
+        )}
+        {(usuario.rol === "COCINA" || usuario.rol === "DUENO") && (
+          <Link
+            href="/personal/cocina"
+            className={`flex h-14 w-full items-center justify-center rounded-lg px-4 text-label md:w-auto ${
+              usuario.rol === "COCINA" ? "bg-accent text-on-accent" : "bg-surface text-ink"
+            }`}
+          >
+            Abrir la cocina
           </Link>
         )}
         <button
