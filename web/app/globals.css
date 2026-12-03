@@ -90,3 +90,16 @@
 @utility pb-segura {
   padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
 }
+
+/*
+ * Franja del pedido nuevo en la cocina (docs/diseno, "Colores de estado"): estado-nuevo con el texto
+ * en on-accent. En Día lleva un borde ink de 2 px, porque el amarillo contra el fondo claro no se ve.
+ */
+@utility franja-nuevo {
+  background-color: var(--estado-nuevo);
+  color: var(--on-accent);
+
+  [data-theme="dia"] & {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+}

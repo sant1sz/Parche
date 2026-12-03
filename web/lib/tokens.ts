@@ -111,6 +111,22 @@ export const colores = [
       "dia": "#B42318"
     },
     "usage": "Texto e íconos de error sobre ground (mensajes de formulario, pedido rechazado). Siempre con un ícono y un texto que explique el error: nunca el color solo. Pasa 4.5:1 en ambos temas."
+  },
+  {
+    "name": "estado-nuevo",
+    "value": {
+      "noche": "#FFD23F",
+      "dia": "#FFD23F"
+    },
+    "usage": "Cocina: franja del pedido nuevo (todavía nadie lo empezó). Siempre con el estado escrito encima en on-accent (13,1:1). Más amarillo y el doble de claro que accent, para no confundirlos a 2–3 m. En Día lleva un borde ink de 2 px, porque contra el fondo claro queda en 1,35:1."
+  },
+  {
+    "name": "estado-listo",
+    "value": {
+      "noche": "#5BD68A",
+      "dia": "#1F9E55"
+    },
+    "usage": "Cocina: franja del pedido listo para llevar. Siempre con el estado escrito encima en on-accent (10,3:1 en Noche, 5,5:1 en Día)."
   }
 ] as const;
 
@@ -162,6 +178,35 @@ export const estilosDeTexto = [
     "fontSize": "13px",
     "lineHeight": "18px",
     "fontWeight": 400,
+    "family": "sans"
+  },
+  {
+    "name": "cocina-mesa",
+    "fontSize": "56px",
+    "lineHeight": "56px",
+    "fontWeight": 800,
+    "letterSpacing": "-1.6px",
+    "family": "display"
+  },
+  {
+    "name": "cocina-linea",
+    "fontSize": "28px",
+    "lineHeight": "34px",
+    "fontWeight": 600,
+    "family": "sans"
+  },
+  {
+    "name": "cocina-nota",
+    "fontSize": "22px",
+    "lineHeight": "28px",
+    "fontWeight": 400,
+    "family": "sans"
+  },
+  {
+    "name": "cocina-etiqueta",
+    "fontSize": "20px",
+    "lineHeight": "24px",
+    "fontWeight": 700,
     "family": "sans"
   }
 ] as const;

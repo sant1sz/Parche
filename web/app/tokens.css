@@ -16,6 +16,8 @@
   --comensal-2: #7FD1B9;
   --comensal-3: #C9B6F2;
   --danger: #FF8A8A;
+  --estado-nuevo: #FFD23F;
+  --estado-listo: #5BD68A;
 }
 
 [data-theme="dia"] {
@@ -32,6 +34,8 @@
   --comensal-2: #7FD1B9;
   --comensal-3: #C9B6F2;
   --danger: #B42318;
+  --estado-nuevo: #FFD23F;
+  --estado-listo: #1F9E55;
 }
 
 /* Espaciado y familias, iguales en todos los temas. Los radios los publica Tailwind (@theme). */
@@ -80,6 +84,8 @@
   --color-comensal-2: var(--comensal-2);
   --color-comensal-3: var(--comensal-3);
   --color-danger: var(--danger);
+  --color-estado-nuevo: var(--estado-nuevo);
+  --color-estado-listo: var(--estado-listo);
 
   /* next/font define --fuente-bricolage y --fuente-inter en <html>; si faltan, se usa la familia de tokens.json. */
   --font-display: var(--fuente-bricolage, "Bricolage Grotesque", system-ui, sans-serif);
@@ -105,6 +111,19 @@
   --text-small: 0.8125rem;
   --text-small--line-height: 1.125rem;
   --text-small--font-weight: 400;
+  --text-cocina-mesa: 3.5rem;
+  --text-cocina-mesa--line-height: 3.5rem;
+  --text-cocina-mesa--font-weight: 800;
+  --text-cocina-mesa--letter-spacing: -0.0286em;
+  --text-cocina-linea: 1.75rem;
+  --text-cocina-linea--line-height: 2.125rem;
+  --text-cocina-linea--font-weight: 600;
+  --text-cocina-nota: 1.375rem;
+  --text-cocina-nota--line-height: 1.75rem;
+  --text-cocina-nota--font-weight: 400;
+  --text-cocina-etiqueta: 1.25rem;
+  --text-cocina-etiqueta--line-height: 1.5rem;
+  --text-cocina-etiqueta--font-weight: 700;
 }
 
 /* Los estilos de la familia display (logotipo y títulos) usan Bricolage Grotesque sin tener que
@@ -114,6 +133,9 @@
     font-family: var(--font-display);
   }
   .text-title {
+    font-family: var(--font-display);
+  }
+  .text-cocina-mesa {
     font-family: var(--font-display);
   }
 }
