@@ -4,10 +4,8 @@ Decisiones tomadas para bloques futuros. Cuando un punto se implemente, se borra
 
 ## Fase 1
 
-- **Bloque 7: pedidos de comensales sin confirmar.** La cocina solo ve los pedidos de comensales confirmados (el criterio ya está en `ServicioPedidos.visibleParaLaCocina`, bloque 5). Ordenarlos por "visible desde" (cuando se confirmó al comensal), no por la hora de creación: si no, un pedido retenido aparecería como el más antiguo.
-- **Bloque 7: canal de la cocina.** `GET /api/personal/eventos` responde 403 al rol de cocina. En el bloque 7, un canal para la cocina del negocio con un aviso `pedidos` cuando un pedido se vuelve visible (se envía o se confirma a su comensal), cambia de estado o se cancela. Mismo patrón: el aviso no lleva datos y la cocina recarga.
-- **Bloque 7: agrupar por mesa.** La cocina agrupa los pedidos por mesa, para que se vea que una mesa tiene varios pedidos y se puedan servir juntos.
 - **Bloque 9: reabrir la cuenta.** Con la cuenta pedida no se puede pedir más; el mesero podrá volver la sesión a abierta.
+- **Bloque 9: cerrar con pedidos pendientes.** Hoy, cerrar una mesa no toca sus pedidos: la cocina los sigue viendo hasta que se terminen. Al cerrar, advertir si quedan pedidos sin entregar.
 - **Bloque 9: cerrar con consumo sin pagar.** Al cerrar una mesa, advertir si hay comensales con consumo que no está cubierto por un pago.
 - **Bloque 9: "Pagar mi parte".** Es el texto de la acción de la cuenta; "Pedir" quedó para enviar el carrito a la cocina (docs/diseno, "Voz y textos").
 - **Bloque 9: cuándo está pagada la mesa.** Cuando todo comensal con consumo mayor que cero está cubierto por un pago. Quien no pidió nada (o solo productos de $0) no necesita pago y no bloquea el cierre; no se registran pagos de $0.

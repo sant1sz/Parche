@@ -199,7 +199,9 @@ El QR de cada mesa abre `/m/{token}` en la web.
 | `POST /api/mesas/{token}/comensales` | Público | Entra a la mesa con `{ "nombre" }`: se une a la sesión vigente o abre una nueva. Deja el token del comensal en la cookie `parche_comensal`. |
 | `GET /api/comensal/yo` | Cookie del comensal | Su mesa, él mismo (con `confirmado`) y quienes están con él. Sirve para recuperar el lugar al volver. |
 | `POST /api/comensal/salir` | Público | Borra la cookie en ese navegador ("No soy yo"). |
-| `GET /api/personal/mesas` | Mesero o dueño | Mesas abiertas de su negocio, con sus comensales (y lo que ya pidió cada uno, `totalPedido`) y si llevan más de 2 horas sin actividad. |
+| `GET /api/personal/mesas` | Mesero o dueño | Mesas abiertas de su negocio, con sus comensales (y lo que ya pidió cada uno, `totalPedido`), los pedidos que están en la cocina (`pedidos`, con estado, quién lo pidió y sus líneas) y si llevan más de 2 horas sin actividad. |
+| `POST /api/personal/pedidos/{id}/entregado` | Mesero o dueño | Un pedido listo llegó a la mesa. Responde la mesa actualizada. |
+| `POST /api/personal/pedidos/{id}/cancelar` | Mesero o dueño | Cancela un pedido que todavía no está listo; la cocina lo ve hasta "Entendido". Responde la mesa actualizada. |
 | `POST /api/personal/sesiones/{id}/confirmar` | Mesero o dueño | Confirma a los comensales indicados en `{ "comensales": [...] }`. |
 | `POST /api/personal/sesiones/{id}/comensales/{idComensal}/retirar` | Mesero o dueño | "No está en la mesa": su cookie deja de valer y su carrito sin enviar se descarta. Sus pedidos siguen si ya estaba confirmado; si no, se cancelan. Lleva lo que vio el mesero en el aviso, `{ "totalPedido", "totalCarrito", "confirmado" }`: si cambió, responde 409 (`MONTO_DESACTUALIZADO`) y no quita a nadie. Quitar a alguien que ya no está responde la mesa como está. |
 | `POST /api/personal/sesiones/{id}/cerrar` | Mesero o dueño | Cierra la mesa. |
@@ -217,16 +219,29 @@ Todos con la cookie del comensal. Las respuestas del carrito y de "Pedir" devuel
 | `DELETE /api/comensal/carrito/{idItem}` | Quita una línea del carrito propio. |
 | `POST /api/comensal/pedidos` | "Pedir": envía todo el carrito propio como un pedido. Responde 409 con el carrito vacío (`CARRITO_VACIO`), con la cuenta pedida (`CUENTA_PEDIDA`) o con productos que se agotaron (`PRODUCTO_NO_DISPONIBLE`, con la lista `items`). |
 
+### Cocina
+
+Para el rol cocina y el dueño. Cada acción responde la pantalla actualizada; si el pedido ya cambió en otra pantalla, 409 (`ESTADO_DESACTUALIZADO`). Un pedido de un comensal sin confirmar no existe para la cocina (404).
+
+| Endpoint | Qué hace |
+| --- | --- |
+| `GET /api/cocina/pedidos` | Por preparar, agrupado por mesa (`mesas`, la que espera hace más tiempo primero), y listos para llevar (`listos`). Cada pedido trae su estado, desde cuándo lo ve la cocina (`visibleDesde`), si está cancelado y sus líneas: cantidad, producto y nota. Sin nombres ni montos. |
+| `POST /api/cocina/pedidos/{id}/empezar` | Nuevo → Preparando. |
+| `POST /api/cocina/pedidos/{id}/listo` | Preparando → Listo, o directo desde Nuevo ("Ya está listo"), pasando por Preparando en la misma transacción. |
+| `POST /api/cocina/pedidos/{id}/entregado` | Listo → Entregado, cuando la cocina entrega directo. |
+| `POST /api/cocina/pedidos/{id}/cancelacion-vista` | "Entendido": un pedido cancelado sale de la pantalla. |
+
 ### Tiempo real
 
-Dos conexiones de Server-Sent Events (`text/event-stream`). Ver la sección [Tiempo real](#tiempo-real-1).
+Tres conexiones de Server-Sent Events (`text/event-stream`). Ver la sección [Tiempo real](#tiempo-real-1).
 
 | Endpoint | Quién | Eventos |
 | --- | --- | --- |
 | `GET /api/comensal/eventos` | Comensal (cookie del comensal) | `mesa`: cambió algo en su mesa. `fin`: su lugar o la mesa terminó. |
 | `GET /api/personal/eventos` | Mesero o dueño | `mesas` con `{ "idSesion" }`: cambió una mesa de su negocio. `reconectar`: abrir otra conexión ya (a la mitad de la vida de la sesión). `fin`: la sesión ya no vale. |
+| `GET /api/cocina/eventos` | Cocina o dueño | `pedidos`: cambió lo que ve la cocina (un pedido se volvió visible, cambió de estado o se canceló). `reconectar` y `fin`, como el personal. |
 
-Las dos envían `conectada` al abrir y un comentario vacío cada 20 s. Sin sesión válida responden 401; con el rol de cocina, 403 (tendrá su canal en el bloque 7); con el servidor lleno, 429 (`DEMASIADAS_CONEXIONES`, con `Retry-After`). Cada comensal puede tener 5 conexiones y cada persona del personal 10; una más reemplaza a la más vieja, porque una pestaña recargada o que vuelve del segundo plano deja conexiones muertas que el servidor solo descubre en el siguiente latido.
+Todas envían `conectada` al abrir y un comentario vacío cada 20 s. Sin sesión válida responden 401; con un rol que no corresponde, 403; con el servidor lleno, 429 (`DEMASIADAS_CONEXIONES`, con `Retry-After`). Cada comensal puede tener 5 conexiones y cada persona del personal 10; una más reemplaza a la más vieja, porque una pestaña recargada o que vuelve del segundo plano deja conexiones muertas que el servidor solo descubre en el siguiente latido.
 
 ### Errores
 
@@ -322,6 +337,16 @@ La mesa y el mesero ven los cambios al instante, con Server-Sent Events: `SseEmi
 - **A través del rewrite de Next.** La respuesta lleva `Cache-Control: no-cache, no-transform`: sin `no-transform`, Next la comprime y entrega los eventos todos juntos al cerrar. El latido (20 s) es menor que los 30 s tras los que el proxy de Next corta una conexión sin tráfico. Funciona igual por la IP de la red local (`DEV_ORIGENES`).
 - **Ajustes** (`parche.tiempo-real.*`, con valores por defecto): `latido`, `duracion-maxima` (30 min), `maximo-por-comensal`, `maximo-por-usuario` y `maximo-total`.
 
+## Cocina
+
+La pantalla de la cocina está en `/personal/cocina`, para el rol cocina y el dueño. Está pensada para una tablet o un computador en horizontal, leída a 2–3 m (docs/diseno, "Pantalla de cocina").
+
+- **Qué ve.** Solo los pedidos de comensales confirmados, agrupados por mesa y ordenados por la hora en que la cocina los vio: un pedido retenido cuenta desde que el mesero confirma a su comensal, no desde que se envió. Cada línea con cantidad, producto y nota. Sin nombres ni montos.
+- **Estados.** Nuevo → Preparando → Listo → Entregado. "Empezar" y "Listo" en la cocina; "Ya está listo" pasa directo de Nuevo a Listo (un tinto). Los listos pasan a "Listos para llevar", donde el mesero (desde su vista) o la cocina marcan "Entregado". "Listo", "Ya está listo" y "Entregado" esperan 5 s con "Deshacer" antes de enviarse. Dos pantallas o dos toques a la vez no avanzan dos veces: cada cambio bloquea la fila de la mesa.
+- **Cancelaciones.** El mesero cancela un pedido que todavía no está listo. La cocina lo ve en su tarjeta ("Cancelado", "El mesero lo canceló.", las líneas tachadas) hasta que alguien toca "Entendido", aunque la pantalla se recargue o haya varias.
+- **Aviso de pedido nuevo.** Al abrir la pantalla, "Empezar turno" desbloquea el sonido (los navegadores no dejan sonar nada sin un toque) y pide mantener la pantalla encendida. Cada pedido nuevo suena con dos tonos cortos (Web Audio, sin archivos), entra con la franja amarilla "Nuevo" y suma al título de la pestaña ("(2) Cocina"). Si el sonido quedó bloqueado, arriba dice "Sonido apagado: toca para activarlo".
+- **Tiempo real.** El canal `GET /api/cocina/eventos`, con la misma reconexión que la mesa y el mesero. La mesa ve cada estado ("En preparación", "Listo", "Entregado", "Cancelado") y el mesero ve los pedidos de cada mesa en "En la cocina".
+
 ## Base de datos y datos de ejemplo
 
 - El esquema se define **solo** con migraciones versionadas en `db/migration` (`V{n}__descripcion.sql`). Las migraciones ya aplicadas no se editan.
@@ -333,6 +358,7 @@ La mesa y el mesero ven los cambios al instante, con Server-Sent Events: `SseEmi
 | `V1__esquema_inicial.sql` | `negocio`, `usuario`, `mesa`, `categoria`, `producto` |
 | `V2__pedido_a_la_mesa.sql` | `sesion_mesa`, `comensal`, `pedido`, `item_pedido`, `pago`, `pago_comensal`, `qr_pago`; tema y datos de Bre-B en `negocio` |
 | `V3__confirmacion_y_actividad.sql` | Confirmación y retiro de comensales por el mesero; última actividad y motivo del cierre de cada sesión |
+| `V4__cancelacion_vista_en_cocina.sql` | `pedido.cancelacion_vista_en`: cuándo la cocina tocó "Entendido" en un pedido cancelado |
 
 - **Ningún dato mezcla negocios ni mesas.** Las llaves foráneas son compuestas: un ítem solo puede apuntar a un producto de su negocio, a un comensal de su misma sesión y a un pedido de ese mismo comensal.
 - **Una sesión por mesa.** Es la visita de un grupo, y cada mesa tiene a lo sumo una sesión sin cerrar.
@@ -363,7 +389,7 @@ cd backend
 .\mvnw.cmd verify
 ```
 
-Son pruebas de integración contra un PostgreSQL 18 real en Testcontainers, así que Docker tiene que estar corriendo. Cubren los endpoints del menú y de la mesa (éxito, 404, validaciones, negocios y mesas inactivos, aislamiento entre negocios), el cuerpo de error uniforme, el resultado de las migraciones, las restricciones del modelo de pedidos (una sesión por mesa, nada mezclado entre negocios ni mesas, límites del QR), los pagos que cubren a uno o varios comensales, la sesión del personal (ingreso, renovación, vencimiento, límite de intentos y permisos por rol) la sesión de mesa (entrar, recuperar el lugar, escaneos simultáneos, confirmar, quitar, cerrar y cierres por inactividad) el carrito y los pedidos (sumar, notas, límites, agotados, retención, actividad y doble toque en "Pedir") y el tiempo real (con un servidor real: quién se conecta, qué evento le llega a quién, aislamiento entre mesas y negocios, que una operación fallida no avisa, cortes al quitar, al cerrar, por abandono o por usuario desactivado, la reconexión a la mitad de la sesión del personal y que más conexiones que el pool de la base no lo ocupan).
+Son pruebas de integración contra un PostgreSQL 18 real en Testcontainers, así que Docker tiene que estar corriendo. Cubren los endpoints del menú y de la mesa (éxito, 404, validaciones, negocios y mesas inactivos, aislamiento entre negocios), el cuerpo de error uniforme, el resultado de las migraciones, las restricciones del modelo de pedidos (una sesión por mesa, nada mezclado entre negocios ni mesas, límites del QR), los pagos que cubren a uno o varios comensales, la sesión del personal (ingreso, renovación, vencimiento, límite de intentos y permisos por rol) la sesión de mesa (entrar, recuperar el lugar, escaneos simultáneos, confirmar, quitar, cerrar y cierres por inactividad) el carrito y los pedidos (sumar, notas, límites, agotados, retención, actividad y doble toque en "Pedir") y el tiempo real (con un servidor real: quién se conecta, qué evento le llega a quién, aislamiento entre mesas y negocios, que una operación fallida no avisa, cortes al quitar, al cerrar, por abandono o por usuario desactivado, la reconexión a la mitad de la sesión del personal y que más conexiones que el pool de la base no lo ocupan) y la cocina (qué ve y en qué orden, sin nombres ni montos, cada estado con cada rol, "Ya está listo", cancelaciones y "Entendido", aislamiento entre negocios y su canal de tiempo real).
 
 Para la web:
 
