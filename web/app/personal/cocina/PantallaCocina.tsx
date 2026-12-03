@@ -285,10 +285,11 @@ export function PantallaCocina() {
           {mesas.length === 0 ? (
             <p className="text-cocina-nota text-ink-muted">No hay pedidos por preparar.</p>
           ) : (
-            // Columnas de al menos 34rem que crecen para llenar el ancho (auto-fit: sin columnas vacías).
-            // 34rem (544 px) porque la línea más larga del menú de la demo, "12 × Arepa de chócolo con
-            // quesito", mide 466 px en cocina-linea, más 72 px de márgenes: así ningún nombre se parte.
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,34rem),1fr))] items-start gap-6">
+            // Columnas de al menos 27rem (432 px) que crecen para llenar el ancho (auto-fit: sin
+            // columnas vacías). Así entran dos columnas a 1366 px (aun con la barra de desplazamiento de
+            // Windows, 15 px) y tres a 1920: ver todas las mesas sin tocar la pantalla importa más que un
+            // nombre largo en dos líneas (con sangría colgante).
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,27rem),1fr))] items-start gap-6">
               {mesas.map((mesa) => (
                 <article key={mesa.idSesion} aria-label={`Mesa ${mesa.numero}`} className="flex flex-col rounded-lg bg-surface">
                   <h2 className="px-5 pt-4 text-cocina-mesa">Mesa {mesa.numero}</h2>
@@ -390,15 +391,25 @@ function Franja({ pedido, desde, ahora }: { pedido: PedidoCocina; desde: string;
   );
 }
 
+/**
+ * "12 × Arepa de chócolo con quesito" con sangría colgante: si el nombre no cabe, su segunda línea (y la
+ * nota) empieza donde empieza el nombre, no debajo de "12 ×", y se lee como un solo producto.
+ */
 function Lineas({ lineas, tachadas = false, pequenas = false }: { lineas: LineaPedido[]; tachadas?: boolean; pequenas?: boolean }) {
   return (
     <ul className="flex flex-col gap-2">
       {lineas.map((linea, i) => (
-        <li key={i} className="flex flex-col">
-          <span className={`${pequenas ? "text-cocina-nota" : "text-cocina-linea"} ${tachadas ? "text-ink-muted line-through" : ""}`}>
-            {linea.cantidad} × {linea.producto}
+        <li
+          key={i}
+          className={`flex gap-x-2 ${pequenas ? "text-cocina-nota" : "text-cocina-linea"} ${tachadas ? "text-ink-muted line-through" : ""}`}
+        >
+          <span className="shrink-0">{linea.cantidad} ×</span>
+          <span className="min-w-0">
+            <span data-producto className="block">
+              {linea.producto}
+            </span>
+            {!tachadas && <NotaItem nota={linea.nota} tamano="cocina" />}
           </span>
-          {!tachadas && <NotaItem nota={linea.nota} tamano="cocina" />}
         </li>
       ))}
     </ul>
