@@ -60,6 +60,18 @@ Este es un primer sistema, pequeño a propósito: colores en dos temas, tipograf
 - **Producto agotado:** nombre en `ink-muted` y "Agotado", sin botón.
 - **Pie:** total de la mesa en `small`; botón "La mesa" (`surface`); botón de ícono para llamar al mesero (`surface`, cuando exista); y "Pedir" en `accent` con el total del carrito propio. Respeta el área segura del iPhone (`env(safe-area-inset-bottom)`).
 
+## La cuenta y el pago
+
+- **Entrada.** "La cuenta" se abre desde "La mesa" ("Ver la cuenta"). Con la cuenta pedida, el pie cambia "Pedir" por "Pagar mi parte" en `accent`.
+- **Arriba, el aviso de la propia parte** en `body` con ícono: "Beto pagó tu parte.", "Pagaste tu parte." o "Falta que el mesero lo confirme.". En un negocio demo, antes de todo: "Demo: ningún pago es real.".
+- **"Tu parte".** Las líneas en `small` (cantidad × producto a la izquierda, lo que cuesta a la derecha) y el total en `heading`.
+- **"La mesa".** Cada persona con su avatar, su nombre, el estado escrito en `small` `ink-muted` ("Sin pagar", "Pago por confirmar", "Pagado, pagó Beto") y su monto a la derecha. Quien el mesero quitó dice "(ya no está)". Abajo: total de la mesa, pagado, por confirmar y lo que falta.
+- **Acciones.** "Pagar mi parte" en `accent` es la acción principal. "Pedir la cuenta" va en `surface`, con segunda confirmación ("Nadie en la mesa podrá pedir más. El mesero puede reabrirla.").
+- **Pagar.** Una casilla de 44 px por cada parte sin pagar (la propia, marcada). La propina en tres opciones: "Sin propina" (por defecto), "10 % sugerido ($1.800)" y "Otro valor"; nunca se suma sin elegirla. Cómo pagar: "Bre-B" o "Efectivo o datáfono con el mesero". El total a pagar en `heading` y el botón en `accent`: "Ya transferí $19.800" o "Pagaré con el mesero".
+- **Bre-B.** La llave en `heading` con "Copiar" (`surface`) y el titular en `small`; la imagen del QR, de hasta 240 px, con `radius-md`. En la demo, un ejemplo con "Demo: no es una llave real." y sin "Copiar".
+- **Mesero.** En cada mesa, "Cuenta": total, pagado y lo que falta; cada parte con su estado escrito; cada pago por confirmar con quién avisó, el método, el monto, la propina y a quiénes cubre, con "Confirmar" (`ink`) y "No llegó" (`surface`, con segunda confirmación). "Registrar pago" en `surface`, y con la cuenta pedida, "Reabrir la cuenta". Los pagos rechazados quedan a la vista en `small` `ink-muted`.
+- **Cerrar con pendientes.** La segunda confirmación de "Cerrar mesa" lista lo pendiente (quién falta por pagar y cuánto, pagos por confirmar, pedidos sin entregar) y ofrece "Cerrar de todos modos".
+
 ## Acciones en listas del personal
 
 - En las vistas del personal con varios elementos en la misma pantalla (por ejemplo, las mesas abiertas), `accent` no alcanza: es una sola acción principal por pantalla.
