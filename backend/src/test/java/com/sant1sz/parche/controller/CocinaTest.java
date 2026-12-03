@@ -263,6 +263,7 @@ class CocinaTest extends IntegracionTest {
                 .andExpect(jsonPath("$[0].pedidos[0].id").value(pedido))
                 .andExpect(jsonPath("$[0].pedidos[0].estado").value("EN_PREPARACION"))
                 .andExpect(jsonPath("$[0].pedidos[0].comensal").value("Ana"))
+                .andExpect(jsonPath("$[0].pedidos[0].idComensal").value(ana.id()))
                 .andExpect(jsonPath("$[0].pedidos[0].lineas[0].cantidad").value(2))
                 .andExpect(jsonPath("$[0].pedidos[0].lineas[0].nota").value("sin chorizo"))
                 .andExpect(jsonPath("$[*].pedidos[*].estado").value(contains("EN_PREPARACION")));

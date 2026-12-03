@@ -30,7 +30,8 @@ public record MesaPersonalResponse(
         CuentaMesaResponse cuenta) {
 
     /** {@code comensal}: quién lo pidió (para el mesero; la cocina no ve nombres). */
-    public record PedidoEnCocina(Long id, EstadoPedido estado, String comensal, List<LineaPedidoResponse> lineas) {
+    public record PedidoEnCocina(
+            Long id, EstadoPedido estado, Long idComensal, String comensal, List<LineaPedidoResponse> lineas) {
     }
 
     /**

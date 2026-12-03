@@ -261,7 +261,7 @@ public class MesasPersonalService {
         return activos.stream()
                 .filter(p -> comensalesPorId.containsKey(p.getIdComensal()) && comensalesPorId.get(p.getIdComensal()).confirmado())
                 .collect(Collectors.groupingBy(Pedido::getIdSesion, Collectors.mapping(
-                        p -> new MesaPersonalResponse.PedidoEnCocina(p.getId(), p.getEstado(),
+                        p -> new MesaPersonalResponse.PedidoEnCocina(p.getId(), p.getEstado(), p.getIdComensal(),
                                 comensalesPorId.get(p.getIdComensal()).getNombre(), lineas.getOrDefault(p.getId(), List.of())),
                         Collectors.toList())));
     }
