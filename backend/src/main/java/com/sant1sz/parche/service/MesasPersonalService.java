@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,6 +45,7 @@ public class MesasPersonalService {
     private final PedidoRepository pedidos;
     private final ItemPedidoRepository items;
     private final EntityManager em;
+    private final ApplicationEventPublisher avisos;
     private final Clock reloj;
 
     public MesasPersonalService(
@@ -53,6 +55,7 @@ public class MesasPersonalService {
             PedidoRepository pedidos,
             ItemPedidoRepository items,
             EntityManager em,
+            ApplicationEventPublisher avisos,
             Clock reloj) {
         this.sesiones = sesiones;
         this.comensales = comensales;
@@ -60,6 +63,7 @@ public class MesasPersonalService {
         this.pedidos = pedidos;
         this.items = items;
         this.em = em;
+        this.avisos = avisos;
         this.reloj = reloj;
     }
 
@@ -124,6 +128,7 @@ public class MesasPersonalService {
         Instant ahora = reloj.instant();
         pedidos.forEach(id -> deLaSesion.get(id).confirmar(usuario.id(), ahora));
         sesion.registrarActividad(ahora);
+        avisos.publishEvent(new AvisoTiempoReal.CambioEnMesa(sesion.getIdNegocio(), sesion.getId()));
         return respuesta(usuario, sesion);
     }
 
@@ -158,13 +163,17 @@ public class MesasPersonalService {
         items.deleteAll(items.findByIdComensalAndIdPedidoIsNullOrderByIdAsc(comensal.getId()));
         comensal.retirar(usuario.id(), ahora);
         sesion.registrarActividad(ahora);
+        avisos.publishEvent(new AvisoTiempoReal.LugarTerminado(sesion.getIdNegocio(), sesion.getId(), comensal.getId()));
+        avisos.publishEvent(new AvisoTiempoReal.CambioEnMesa(sesion.getIdNegocio(), sesion.getId()));
         return respuesta(usuario, sesion);
     }
 
     /** Cierra la mesa. Los lugares de sus comensales dejan de valer. */
     @Transactional
     public void cerrar(UsuarioAutenticado usuario, Long idSesion) {
-        sesionBloqueada(usuario, idSesion).cerrar(usuario.id(), reloj.instant());
+        SesionMesa sesion = sesionBloqueada(usuario, idSesion);
+        sesion.cerrar(usuario.id(), reloj.instant());
+        avisos.publishEvent(new AvisoTiempoReal.MesaTerminada(sesion.getIdNegocio(), sesion.getId()));
     }
 
     /**

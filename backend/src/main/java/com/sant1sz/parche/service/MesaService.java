@@ -17,9 +17,12 @@ import com.sant1sz.parche.repository.MesaRepository;
 import com.sant1sz.parche.repository.SesionMesaRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.Locale;
-import java.util.Set;
 import java.util.Optional;
+import java.util.Set;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,13 +46,19 @@ public class MesaService {
     private final MesaRepository mesas;
     private final SesionMesaRepository sesiones;
     private final ComensalRepository comensales;
+    private final ApplicationEventPublisher avisos;
     private final Clock reloj;
 
     public MesaService(
-            MesaRepository mesas, SesionMesaRepository sesiones, ComensalRepository comensales, Clock reloj) {
+            MesaRepository mesas,
+            SesionMesaRepository sesiones,
+            ComensalRepository comensales,
+            ApplicationEventPublisher avisos,
+            Clock reloj) {
         this.mesas = mesas;
         this.sesiones = sesiones;
         this.comensales = comensales;
+        this.avisos = avisos;
         this.reloj = reloj;
     }
 
@@ -82,6 +91,7 @@ public class MesaService {
         SesionMesa sesion = sesiones.findFirstByIdMesaAndEstadoNot(mesa.getId(), EstadoSesion.CERRADA).orElse(null);
         if (sesion != null && abandonada(sesion, ahora)) {
             sesion.cerrarPorInactividad(ahora);
+            avisos.publishEvent(new AvisoTiempoReal.MesaTerminada(sesion.getIdNegocio(), sesion.getId()));
             // Antes de abrir la nueva: la base admite una sola sesión sin cerrar por mesa.
             sesiones.flush();
             sesion = null;
@@ -108,6 +118,8 @@ public class MesaService {
             sesion.registrarActividad(ahora);
         }
 
+        avisos.publishEvent(new AvisoTiempoReal.CambioEnMesa(sesion.getIdNegocio(), sesion.getId()));
+
         ComensalActual actual = new ComensalActual(
                 comensal.getId(), sesion.getId(), mesa.getId(), mesa.getNumero(), NegocioResumenResponse.de(mesa.getNegocio()));
         return new Ingreso(token, vista(actual, sesion));
@@ -123,8 +135,32 @@ public class MesaService {
             throw ComensalSinSesionException.sinMesa();
         }
         Comensal comensal = comensales.findByTokenHash(TokensComensal.hash(token))
-                .filter(c -> !c.retirado())
                 .orElseThrow(ComensalSinSesionException::yaNoEstas);
+        return lugar(comensal);
+    }
+
+    /**
+     * De estos comensales, los que todavía tienen lugar (mismas reglas que {@link #autenticar}). Lo usa
+     * el latido del tiempo real para cortar las conexiones de quien ya no está. No cambia datos.
+     */
+    @Transactional(readOnly = true)
+    public Set<Long> lugaresVigentes(Collection<Long> idsComensal) {
+        Set<Long> vigentes = new HashSet<>();
+        for (Comensal comensal : comensales.findAllById(idsComensal)) {
+            try {
+                lugar(comensal);
+                vigentes.add(comensal.getId());
+            } catch (ComensalSinSesionException terminado) {
+                // Ya no tiene lugar: queda fuera.
+            }
+        }
+        return vigentes;
+    }
+
+    private ComensalActual lugar(Comensal comensal) {
+        if (comensal.retirado()) {
+            throw ComensalSinSesionException.yaNoEstas();
+        }
         SesionMesa sesion = sesiones.findById(comensal.getIdSesion()).orElseThrow(ComensalSinSesionException::yaNoEstas);
         if (!sesion.activa()) {
             throw ComensalSinSesionException.mesaCerrada();

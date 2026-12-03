@@ -71,6 +71,12 @@ public class ManejadorErrores extends ResponseEntityExceptionHandler {
     }
 
     /** Un {@code @PreAuthorize} que no se cumple dentro de un controlador. */
+    @ExceptionHandler(DemasiadasConexionesException.class)
+    ResponseEntity<Object> demasiadasConexiones(DemasiadasConexionesException ex, WebRequest request) {
+        ProblemDetail cuerpo = problema(HttpStatus.TOO_MANY_REQUESTS, "DEMASIADAS_CONEXIONES", ex.getMessage());
+        return handleExceptionInternal(ex, cuerpo, new HttpHeaders(), HttpStatus.TOO_MANY_REQUESTS, request);
+    }
+
     @ExceptionHandler(AccessDeniedException.class)
     ResponseEntity<Object> accesoDenegado(AccessDeniedException ex, WebRequest request) {
         ProblemDetail cuerpo = problema(HttpStatus.FORBIDDEN, "ACCESO_DENEGADO",

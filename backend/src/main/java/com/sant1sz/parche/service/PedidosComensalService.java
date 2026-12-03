@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -55,6 +56,7 @@ public class PedidosComensalService {
     private final ItemPedidoRepository items;
     private final PedidoRepository pedidos;
     private final MesaRepository mesas;
+    private final ApplicationEventPublisher avisos;
     private final Clock reloj;
 
     public PedidosComensalService(
@@ -65,6 +67,7 @@ public class PedidosComensalService {
             ItemPedidoRepository items,
             PedidoRepository pedidos,
             MesaRepository mesas,
+            ApplicationEventPublisher avisos,
             Clock reloj) {
         this.categorias = categorias;
         this.productos = productos;
@@ -73,6 +76,7 @@ public class PedidosComensalService {
         this.items = items;
         this.pedidos = pedidos;
         this.mesas = mesas;
+        this.avisos = avisos;
         this.reloj = reloj;
     }
 
@@ -144,6 +148,7 @@ public class PedidosComensalService {
                     actual.idNegocio(), actual.idSesion(), actual.idComensal(), producto, (short) cantidad, notaLimpia, ahora));
         }
         registrarActividad(sesion, ahora);
+        avisarCambio(actual);
         return vista(actual);
     }
 
@@ -175,6 +180,7 @@ public class PedidosComensalService {
             item.cambiarNota(notaLimpia);
         }
         registrarActividad(sesion, reloj.instant());
+        avisarCambio(actual);
         return vista(actual);
     }
 
@@ -184,6 +190,7 @@ public class PedidosComensalService {
         SesionMesa sesion = sesionActiva(actual);
         items.delete(itemDelCarrito(actual, idItem));
         registrarActividad(sesion, reloj.instant());
+        avisarCambio(actual);
         return vista(actual);
     }
 
@@ -219,10 +226,16 @@ public class PedidosComensalService {
         Pedido pedido = pedidos.save(new Pedido(actual.idNegocio(), actual.idSesion(), actual.idComensal(), ahora));
         carrito.forEach(i -> i.enviar(pedido.getId(), productosPorId.get(i.getIdProducto())));
         registrarActividad(sesion, ahora);
+        avisarCambio(actual);
         return vista(actual);
     }
 
     // ---------------------------------------------------------------------------------------------
+
+    /** La mesa y el personal de su negocio se enteran después del commit (TiempoRealService). */
+    private void avisarCambio(ComensalActual actual) {
+        avisos.publishEvent(new AvisoTiempoReal.CambioEnMesa(actual.idNegocio(), actual.idSesion()));
+    }
 
     private MesaComensalResponse vista(ComensalActual actual) {
         items.flush();
