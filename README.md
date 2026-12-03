@@ -204,7 +204,7 @@ El QR de cada mesa abre `/m/{token}` en la web.
 | `POST /api/personal/pedidos/{id}/cancelar` | Mesero o dueño | Cancela un pedido que todavía no está listo; la cocina lo ve hasta "Entendido". Con la mesa ya cerrada responde 409 (`MESA_CERRADA`). Responde la mesa actualizada. |
 | `POST /api/personal/sesiones/{id}/confirmar` | Mesero o dueño | Confirma a los comensales indicados en `{ "comensales": [...] }`. |
 | `POST /api/personal/sesiones/{id}/comensales/{idComensal}/retirar` | Mesero o dueño | "No está en la mesa": su cookie deja de valer y su carrito sin enviar se descarta. Sus pedidos siguen si ya estaba confirmado; si no, se cancelan. Lleva lo que vio el mesero en el aviso, `{ "totalPedido", "totalCarrito", "confirmado" }`: si cambió, responde 409 (`MONTO_DESACTUALIZADO`) y no quita a nadie. Quitar a alguien que ya no está responde la mesa como está. |
-| `POST /api/personal/sesiones/{id}/cerrar` | Mesero o dueño | Cierra la mesa. |
+| `POST /api/personal/sesiones/{id}/cerrar` | Mesero o dueño | Cierra la mesa. Con consumo sin pagar, pagos por confirmar o pedidos sin entregar responde 409 (`CIERRE_CON_PENDIENTES`) con `sinPagar`, `pagosPorConfirmar` y `pedidosSinEntregar`; `{ "forzar": true }` la cierra igual. |
 
 ### Menú, carrito y pedidos del comensal
 
@@ -218,6 +218,21 @@ Todos con la cookie del comensal. Las respuestas del carrito y de "Pedir" devuel
 | `PATCH /api/comensal/carrito/{idItem}` | `{ "cantidad", "nota" }`, solo en el carrito propio. |
 | `DELETE /api/comensal/carrito/{idItem}` | Quita una línea del carrito propio. |
 | `POST /api/comensal/pedidos` | "Pedir": envía todo el carrito propio como un pedido. Responde 409 con el carrito vacío (`CARRITO_VACIO`), con la cuenta pedida (`CUENTA_PEDIDA`) o con productos que se agotaron (`PRODUCTO_NO_DISPONIBLE`, con la lista `items`). |
+
+### Cuenta y pagos
+
+| Endpoint | Acceso | Qué hace |
+| --- | --- | --- |
+| `GET /api/comensal/cuenta` | Cookie del comensal | La parte de cada persona (lo consumido, con sus líneas), quién la cubrió y si el mesero ya lo confirmó, los totales de la mesa y cómo pagar por Bre-B (`breb`, o `null`). |
+| `POST /api/comensal/cuenta/pedir` | Cookie del comensal | "Pedir la cuenta": la mesa deja de pedir hasta que el mesero la reabra. |
+| `POST /api/comensal/pagos` | Cookie del comensal | `{ "comensales", "montoVisto", "propina", "metodo" }`: paga esas partes (la propia, la de otros o ambas) y avisa al mesero. 409 `PARTE_YA_PAGADA` si alguien ya cubrió una, 409 `CUENTA_DESACTUALIZADA` si el monto cambió; la propina va de 0 al 30 % del monto o $10.000. |
+| `GET /api/comensal/cuenta/qr` | Cookie del comensal | La imagen del QR de Bre-B del negocio de la mesa. |
+| `POST /api/personal/pagos/{id}/confirmar` | Mesero o dueño | El dinero llegó: el pago queda confirmado. |
+| `POST /api/personal/pagos/{id}/rechazar` | Mesero o dueño | "No llegó": el pago pasa al historial (V5) y sus partes vuelven a quedar sin pagar. |
+| `POST /api/personal/sesiones/{id}/pagos` | Mesero o dueño | El mesero cobra directamente unas partes (efectivo, datáfono o Bre-B): el pago queda confirmado. |
+| `POST /api/personal/sesiones/{id}/reabrir` | Mesero o dueño | "Reabrir la cuenta": la mesa vuelve a poder pedir. |
+| `GET`/`PUT /api/negocio/pagos` | Dueño | La llave de Bre-B y su titular. |
+| `GET`/`PUT`/`DELETE /api/negocio/pagos/qr` | Dueño | La imagen del QR que dio el banco (campo `archivo`): PNG, JPEG o WebP de hasta 1 MB, reconocida por sus bytes. |
 
 ### Cocina
 
@@ -337,6 +352,17 @@ La mesa y el mesero ven los cambios al instante, con Server-Sent Events: `SseEmi
 - **A través del rewrite de Next.** La respuesta lleva `Cache-Control: no-cache, no-transform`: sin `no-transform`, Next la comprime y entrega los eventos todos juntos al cerrar. El latido (20 s) es menor que los 30 s tras los que el proxy de Next corta una conexión sin tráfico. Funciona igual por la IP de la red local (`DEV_ORIGENES`).
 - **Ajustes** (`parche.tiempo-real.*`, con valores por defecto): `latido`, `duracion-maxima` (30 min), `maximo-por-comensal`, `maximo-por-usuario` y `maximo-total`.
 
+## Cuenta y pago
+
+- **La parte de cada persona** es lo que consumió: sus pedidos que la cocina vio y no se cancelaron, con el precio fijado al pedir. El carrito no cuenta. Quien el mesero quitó sigue teniendo su parte: lo que se cocinó, se cobra.
+- **Pagar por otros.** "Pagar mi parte" deja elegir la propia y la de otras personas, incluida la de quien ya no está. Cada persona queda cubierta por un solo pago (la base lo garantiza), el pago bloquea la fila de la mesa y lleva el monto que vio quien paga: dos personas no pagan la misma parte. Quien sigue en la mesa ve "Beto pagó tu parte".
+- **Se puede pagar en cualquier momento.** Quien ya está cubierto no puede pedir más (su parte no se cobraría otra vez), y un pedido pagado no se cancela.
+- **Propina voluntaria.** Apagada por defecto: "10 % sugerido" (redondeado a $100) u "Otro valor", hasta el 30 % del monto o $10.000.
+- **Confirmación.** Parche no mueve dinero ni puede verificar una transferencia. La persona avisa ("Ya transferí" o "Pagaré con el mesero") y la mesa ve "Pago por confirmar". El mesero confirma ("Pagado") o marca "No llegó": el pago queda en el historial (`pago_rechazado`, V5) y esas partes vuelven a "Sin pagar". También puede registrar un cobro directo.
+- **Pedir la cuenta y reabrirla.** "Pedir la cuenta" para los pedidos de toda la mesa; el mesero la reabre.
+- **Cerrar.** Si queda consumo sin pagar, pagos por confirmar o pedidos sin entregar, el mesero ve la lista y decide si cierra de todos modos.
+- **Bre-B.** El dueño escribe su llave y sube el QR que le dio su banco en `/personal/pagos`; no se genera ningún QR. En la demo, la cuenta dice "Demo: ningún pago es real." y muestra un ejemplo de llave marcado como tal.
+
 ## Cocina
 
 La pantalla de la cocina está en `/personal/cocina`, para el rol cocina y el dueño. Está pensada para una tablet o un computador en horizontal, leída a 2–3 m (docs/diseno, "Pantalla de cocina").
@@ -359,6 +385,7 @@ La pantalla de la cocina está en `/personal/cocina`, para el rol cocina y el du
 | `V2__pedido_a_la_mesa.sql` | `sesion_mesa`, `comensal`, `pedido`, `item_pedido`, `pago`, `pago_comensal`, `qr_pago`; tema y datos de Bre-B en `negocio` |
 | `V3__confirmacion_y_actividad.sql` | Confirmación y retiro de comensales por el mesero; última actividad y motivo del cierre de cada sesión |
 | `V4__cancelacion_vista_en_cocina.sql` | `pedido.cancelacion_vista_en`: cuándo la cocina tocó "Entendido" en un pedido cancelado |
+| `V5__pagos_rechazados.sql` | `pago_rechazado` y `pago_rechazado_comensal`: historial de los pagos que el mesero marcó como "No llegó" |
 
 - **Ningún dato mezcla negocios ni mesas.** Las llaves foráneas son compuestas: un ítem solo puede apuntar a un producto de su negocio, a un comensal de su misma sesión y a un pedido de ese mismo comensal.
 - **Una sesión por mesa.** Es la visita de un grupo, y cada mesa tiene a lo sumo una sesión sin cerrar.
@@ -389,7 +416,7 @@ cd backend
 .\mvnw.cmd verify
 ```
 
-Son pruebas de integración contra un PostgreSQL 18 real en Testcontainers, así que Docker tiene que estar corriendo. Cubren los endpoints del menú y de la mesa (éxito, 404, validaciones, negocios y mesas inactivos, aislamiento entre negocios), el cuerpo de error uniforme, el resultado de las migraciones, las restricciones del modelo de pedidos (una sesión por mesa, nada mezclado entre negocios ni mesas, límites del QR), los pagos que cubren a uno o varios comensales, la sesión del personal (ingreso, renovación, vencimiento, límite de intentos y permisos por rol) la sesión de mesa (entrar, recuperar el lugar, escaneos simultáneos, confirmar, quitar, cerrar y cierres por inactividad) el carrito y los pedidos (sumar, notas, límites, agotados, retención, actividad y doble toque en "Pedir") y el tiempo real (con un servidor real: quién se conecta, qué evento le llega a quién, aislamiento entre mesas y negocios, que una operación fallida no avisa, cortes al quitar, al cerrar, por abandono o por usuario desactivado, la reconexión a la mitad de la sesión del personal y que más conexiones que el pool de la base no lo ocupan) y la cocina (qué ve y en qué orden, sin nombres ni montos, cada estado con cada rol, "Ya está listo", cancelaciones y "Entendido", aislamiento entre negocios y su canal de tiempo real).
+Son pruebas de integración contra un PostgreSQL 18 real en Testcontainers, así que Docker tiene que estar corriendo. Cubren los endpoints del menú y de la mesa (éxito, 404, validaciones, negocios y mesas inactivos, aislamiento entre negocios), el cuerpo de error uniforme, el resultado de las migraciones, las restricciones del modelo de pedidos (una sesión por mesa, nada mezclado entre negocios ni mesas, límites del QR), los pagos que cubren a uno o varios comensales, la sesión del personal (ingreso, renovación, vencimiento, límite de intentos y permisos por rol) la sesión de mesa (entrar, recuperar el lugar, escaneos simultáneos, confirmar, quitar, cerrar y cierres por inactividad) el carrito y los pedidos (sumar, notas, límites, agotados, retención, actividad y doble toque en "Pedir") y el tiempo real (con un servidor real: quién se conecta, qué evento le llega a quién, aislamiento entre mesas y negocios, que una operación fallida no avisa, cortes al quitar, al cerrar, por abandono o por usuario desactivado, la reconexión a la mitad de la sesión del personal y que más conexiones que el pool de la base no lo ocupan) y la cocina (qué ve y en qué orden, sin nombres ni montos, cada estado con cada rol, "Ya está listo", cancelaciones y "Entendido", aislamiento entre negocios y su canal de tiempo real) y la cuenta (partes con retirados, cancelados y retenidos, pagar por otros, la misma parte dos veces, el monto viejo, la propina, quien está cubierto no pide, confirmar, "No llegó" con historial, registrar, pedir y reabrir la cuenta, cerrar con pendientes, el QR por sus bytes y el aislamiento entre negocios).
 
 Para la web:
 

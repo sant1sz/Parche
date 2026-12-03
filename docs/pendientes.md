@@ -4,15 +4,7 @@ Decisiones tomadas para bloques futuros. Cuando un punto se implemente, se borra
 
 ## Fase 1
 
-- **Bloque 9: reabrir la cuenta.** Con la cuenta pedida no se puede pedir más; el mesero podrá volver la sesión a abierta.
-- **Bloque 9: cerrar con pedidos pendientes.** Hoy, cerrar una mesa no toca sus pedidos: la cocina los sigue viendo hasta que se terminen. Al cerrar, advertir si quedan pedidos sin entregar.
-- **Bloque 9: cerrar con consumo sin pagar.** Al cerrar una mesa, advertir si hay comensales con consumo que no está cubierto por un pago.
-- **Bloque 9: "Pagar mi parte".** Es el texto de la acción de la cuenta; "Pedir" quedó para enviar el carrito a la cocina (docs/diseno, "Voz y textos").
-- **Bloque 9: cuándo está pagada la mesa.** Cuando todo comensal con consumo mayor que cero está cubierto por un pago. Quien no pidió nada (o solo productos de $0) no necesita pago y no bloquea el cierre; no se registran pagos de $0.
-- **Bloque 9: quien se fue sin pagar.** Si el mesero quita a alguien ya confirmado, sus pedidos siguen en la mesa (se cocinan y cuentan en el total, con `retirado: true`). La cuenta tiene que incluirlos: que alguien de la mesa los cubra o que el mesero los registre.
-- **Bloque 9: propina.** Mostrar el 10 % como sugerido y voluntario. Nunca se suma sin que el cliente lo elija. La columna `pago.propina` ya existe (V2).
-- **Bloque 9: Bre-B en la demo.** Café La Ceiba no tiene llave ni QR de Bre-B (`NULL`): la cuenta muestra un ejemplo marcado "Demo: no es una llave real", sin botón de copiar.
-- **Bloque 9: QR dinámico con monto.** Por ahora el negocio sube la imagen del QR que le dio su banco o escribe su llave. Generar un QR de Bre-B con el monto de cada comensal queda para después, cuando se pueda validar el formato con la especificación oficial.
+Sin decisiones pendientes para los bloques que faltan (8: llamar al mesero; 10: PWA).
 
 ## Fase 5 (despliegue)
 
@@ -25,6 +17,9 @@ Decisiones tomadas para bloques futuros. Cuando un punto se implemente, se borra
 - **Tiempo real con más de una instancia.** Hoy las conexiones viven en la memoria de la única instancia del backend. Con dos o más, un aviso tiene que llegar a todas (por ejemplo, con LISTEN/NOTIFY de PostgreSQL), o el balanceador tiene que mandar cada mesa siempre a la misma.
 
 ## Después del piloto
+
+- **QR dinámico con monto.** Por ahora el negocio sube la imagen del QR que le dio su banco o escribe su llave. Generar un QR de Bre-B con el monto de cada comensal queda para después, cuando se pueda validar el formato con la especificación oficial.
+- **Pedir después de pagar.** Hoy quien ya está cubierto por un pago no puede pedir más (cada persona se cubre con un solo pago). Si los negocios lo necesitan, permitir un segundo pago por persona para lo que pida después.
 
 - **Índice duplicado en `comensal`.** V3 creó `ix_comensal_sesion (id_sesion)`, que ya cubre el índice único `(id_sesion, orden)` de V2. Quitarlo en una migración nueva (V3 ya está aplicada).
 
