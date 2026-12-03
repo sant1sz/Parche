@@ -1,6 +1,8 @@
 package com.sant1sz.parche.repository;
 
 import com.sant1sz.parche.model.Mesa;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -21,4 +23,8 @@ public interface MesaRepository extends JpaRepository<Mesa, Long> {
      */
     @Query(value = "select id from mesa where id = :id for update", nativeQuery = true)
     Long bloquear(Long id);
+
+    /** Estas mesas con su negocio, en una consulta. */
+    @Query("select m from Mesa m join fetch m.negocio where m.id in :ids")
+    List<Mesa> buscarConNegocio(Collection<Long> ids);
 }

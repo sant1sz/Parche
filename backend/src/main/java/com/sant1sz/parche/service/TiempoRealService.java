@@ -6,20 +6,29 @@ import com.sant1sz.parche.config.PropiedadesTiempoReal;
 import com.sant1sz.parche.config.UsuarioAutenticado;
 import com.sant1sz.parche.exception.DemasiadasConexionesException;
 import com.sant1sz.parche.model.Rol;
+import com.sant1sz.parche.model.Usuario;
 import com.sant1sz.parche.repository.UsuarioRepository;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.EnumSet;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -45,10 +54,11 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
  * </ul>
  *
  * <p>Ninguna conexión ocupa una conexión a la base mientras está abierta: la suscripción solo usa la
- * base al autenticar (y termina), y el latido la usa un momento para revalidar a todos.
+ * base al autenticar (y termina), y el latido la usa un momento para revalidar a todas a la vez.
  *
- * <p>Todo lo que se escribe en las conexiones pasa por un solo hilo: dos envíos nunca se cruzan en la
- * misma conexión, y una conexión lenta no frena la petición que causó el aviso.
+ * <p>Escritura: cada conexión tiene su propia cola, que vacía un hilo virtual. Los mensajes de una
+ * conexión salen en orden, y una conexión lenta (un celular que perdió la señal a mitad de envío) solo
+ * se frena a sí misma, nunca a las demás. Si su cola se llena, es que no lee: se descarta.
  */
 @Service
 public class TiempoRealService implements DisposableBean {
@@ -58,6 +68,9 @@ public class TiempoRealService implements DisposableBean {
     public static final String EVENTO_MESAS = "mesas";
     public static final String EVENTO_FIN = "fin";
     public static final String EVENTO_RECONECTAR = "reconectar";
+
+    /** Mensajes esperando en la cola de una conexión: más que esto, y la conexión no está leyendo. */
+    static final int MAXIMO_EN_COLA = 32;
 
     private static final Logger log = LoggerFactory.getLogger(TiempoRealService.class);
     private static final Set<Rol> ROLES_PERSONAL = EnumSet.of(Rol.MESERO, Rol.DUENO);
@@ -73,8 +86,22 @@ public class TiempoRealService implements DisposableBean {
     private record DePersonal(Long idNegocio, Long idUsuario) implements Destino {
     }
 
-    /** {@code reconectarEn}: cuándo se le pide a la web que abra otra conexión. */
-    private record Conexion(SseEmitter emisor, Destino destino, Instant reconectarEn) {
+    /** Una conexión abierta y su cola de escritura. {@code reconectarEn}: cuándo se le pide abrir otra. */
+    private static final class Conexion {
+        final SseEmitter emisor;
+        final Destino destino;
+        final Instant reconectarEn;
+        final long orden;
+        final Queue<Runnable> cola = new ConcurrentLinkedQueue<>();
+        final AtomicInteger enCola = new AtomicInteger();
+        final AtomicBoolean escribiendo = new AtomicBoolean();
+
+        Conexion(SseEmitter emisor, Destino destino, Instant reconectarEn, long orden) {
+            this.emisor = emisor;
+            this.destino = destino;
+            this.reconectarEn = reconectarEn;
+            this.orden = orden;
+        }
     }
 
     private final PropiedadesTiempoReal propiedades;
@@ -83,8 +110,10 @@ public class TiempoRealService implements DisposableBean {
     private final UsuarioRepository usuarios;
     private final Clock reloj;
     private final Set<Conexion> conexiones = ConcurrentHashMap.newKeySet();
-    private final ScheduledExecutorService hilo =
-            Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("parche-tiempo-real").daemon().factory());
+    private final AtomicLong contador = new AtomicLong();
+    private final ExecutorService escritores = Executors.newVirtualThreadPerTaskExecutor();
+    private final ScheduledExecutorService latidos =
+            Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("parche-tiempo-real-latido").daemon().factory());
 
     public TiempoRealService(
             PropiedadesTiempoReal propiedades,
@@ -98,7 +127,7 @@ public class TiempoRealService implements DisposableBean {
         this.usuarios = usuarios;
         this.reloj = reloj;
         long cada = propiedades.latido().toMillis();
-        hilo.scheduleAtFixedRate(this::latido, cada, cada, TimeUnit.MILLISECONDS);
+        latidos.scheduleAtFixedRate(this::latido, cada, cada, TimeUnit.MILLISECONDS);
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -144,20 +173,31 @@ public class TiempoRealService implements DisposableBean {
         return mitad.isAfter(ahora) ? mitad : ahora.plus(mitadDeUnoNuevo);
     }
 
+    /**
+     * Si la persona ya tiene el máximo de conexiones, la nueva reemplaza a la más vieja: una pestaña que
+     * se recarga o vuelve del segundo plano deja atrás conexiones muertas que el servidor solo descubre
+     * en el siguiente latido, y no deben dejarla sin tiempo real. El tope del servidor sí responde 429.
+     */
     private synchronized SseEmitter abrir(Destino destino, Instant ahora, Instant reconectarEn, int maximoPropio) {
-        long propias = conexiones.stream().filter(c -> c.destino().equals(destino)).count();
-        if (propias >= maximoPropio || conexiones.size() >= propiedades.maximoTotal()) {
-            throw new DemasiadasConexionesException();
+        List<Conexion> propias = conexiones.stream()
+                .filter(c -> c.destino.equals(destino))
+                .sorted(Comparator.comparingLong(c -> c.orden))
+                .toList();
+        for (int i = 0; i <= propias.size() - maximoPropio; i++) {
+            cerrar(propias.get(i));
+        }
+        if (conexiones.size() >= propiedades.maximoTotal()) {
+            throw new DemasiadasConexionesException(propiedades.latido());
         }
         // Si el latido no alcanzara a cerrarla a tiempo, el servidor la corta igual un poco después.
         Duration vida = Duration.between(ahora, reconectarEn).plus(propiedades.latido().multipliedBy(3));
         SseEmitter emisor = new SseEmitter(vida.toMillis());
-        Conexion conexion = new Conexion(emisor, destino, reconectarEn);
+        Conexion conexion = new Conexion(emisor, destino, reconectarEn, contador.incrementAndGet());
         emisor.onCompletion(() -> conexiones.remove(conexion));
-        emisor.onTimeout(() -> descartar(conexion));
+        emisor.onTimeout(() -> cerrar(conexion));
         emisor.onError(error -> conexiones.remove(conexion));
         conexiones.add(conexion);
-        hilo.execute(() -> enviar(conexion, EVENTO_CONECTADA, Map.of()));
+        enviar(conexion, EVENTO_CONECTADA, Map.of());
         return emisor;
     }
 
@@ -167,31 +207,29 @@ public class TiempoRealService implements DisposableBean {
     /** Después del commit de la transacción que lo publicó (o enseguida, si no había transacción). */
     @TransactionalEventListener(fallbackExecution = true)
     public void alAviso(AvisoTiempoReal aviso) {
-        hilo.execute(() -> repartir(aviso));
-    }
-
-    private void repartir(AvisoTiempoReal aviso) {
-        Predicate<Conexion> deLaMesa = c -> c.destino() instanceof DeComensal d
+        // Solo pone mensajes en las colas: no escribe ni espera a nadie.
+        Predicate<Conexion> deLaMesa = c -> c.destino instanceof DeComensal d
                 && d.idSesion().equals(aviso.idSesion())
                 && d.idNegocio().equals(aviso.idNegocio());
-        Predicate<Conexion> delPersonal = c -> c.destino() instanceof DePersonal p && p.idNegocio().equals(aviso.idNegocio());
+        Predicate<Conexion> delPersonal = c -> c.destino instanceof DePersonal p && p.idNegocio().equals(aviso.idNegocio());
         Map<String, Long> mesa = Map.of("idSesion", aviso.idSesion());
         switch (aviso) {
             case AvisoTiempoReal.CambioEnMesa cambio -> {
-                enviarA(deLaMesa, EVENTO_MESA, Map.of());
-                enviarA(delPersonal, EVENTO_MESAS, mesa);
+                cadaUna(deLaMesa, c -> enviar(c, EVENTO_MESA, Map.of()));
+                cadaUna(delPersonal, c -> enviar(c, EVENTO_MESAS, mesa));
             }
-            case AvisoTiempoReal.LugarTerminado lugar -> terminarA(
-                    deLaMesa.and(c -> ((DeComensal) c.destino()).idComensal().equals(lugar.idComensal())), EVENTO_FIN);
+            case AvisoTiempoReal.LugarTerminado lugar -> cadaUna(
+                    deLaMesa.and(c -> ((DeComensal) c.destino).idComensal().equals(lugar.idComensal())),
+                    c -> terminar(c, EVENTO_FIN));
             case AvisoTiempoReal.MesaTerminada terminada -> {
-                terminarA(deLaMesa, EVENTO_FIN);
-                enviarA(delPersonal, EVENTO_MESAS, mesa);
+                cadaUna(deLaMesa, c -> terminar(c, EVENTO_FIN));
+                cadaUna(delPersonal, c -> enviar(c, EVENTO_MESAS, mesa));
             }
         }
     }
 
     // ---------------------------------------------------------------------------------------------
-    // Latido
+    // Latido (en su propio hilo: sus consultas no demoran los avisos)
 
     /**
      * Mantiene vivas las conexiones (un comentario que la web ignora) y las revalida: corta las de quien
@@ -208,10 +246,10 @@ public class TiempoRealService implements DisposableBean {
             for (Conexion conexion : todas) {
                 if (!vigente.test(conexion)) {
                     terminar(conexion, EVENTO_FIN);
-                } else if (!ahora.isBefore(conexion.reconectarEn())) {
+                } else if (!ahora.isBefore(conexion.reconectarEn)) {
                     terminar(conexion, EVENTO_RECONECTAR);
                 } else {
-                    comentario(conexion);
+                    encolar(conexion, () -> escribir(conexion, SseEmitter.event().comment("")));
                 }
             }
         } catch (RuntimeException e) {
@@ -222,27 +260,29 @@ public class TiempoRealService implements DisposableBean {
     /**
      * Quién sigue teniendo derecho a su conexión, con las mismas reglas que cada petición: el comensal
      * no fue retirado y su sesión sigue vigente; la persona del personal sigue activa, con un rol que
-     * ve las mesas, en el mismo negocio. Si la base no responde, no se corta a nadie por eso.
+     * ve las mesas, en el mismo negocio. Unas pocas consultas en total, sin importar cuántas conexiones
+     * haya. Si la base no responde, no se corta a nadie por eso.
      */
     private Predicate<Conexion> revalidar(List<Conexion> todas) {
         try {
             Set<Long> comensales = mesas.lugaresVigentes(todas.stream()
-                    .map(Conexion::destino)
+                    .map(c -> c.destino)
                     .filter(DeComensal.class::isInstance)
                     .map(d -> ((DeComensal) d).idComensal())
                     .collect(Collectors.toSet()));
-            Map<Long, Long> personal = new HashMap<>();
-            todas.stream()
-                    .map(Conexion::destino)
+            Set<Long> idsPersonal = todas.stream()
+                    .map(c -> c.destino)
                     .filter(DePersonal.class::isInstance)
                     .map(d -> ((DePersonal) d).idUsuario())
-                    .distinct()
-                    .forEach(id -> usuarios.buscarActivo(id)
+                    .collect(Collectors.toSet());
+            Map<Long, Long> negocioDelPersonal = idsPersonal.isEmpty()
+                    ? Map.of()
+                    : usuarios.buscarActivos(idsPersonal).stream()
                             .filter(u -> ROLES_PERSONAL.contains(u.getRol()))
-                            .ifPresent(u -> personal.put(id, u.getNegocio().getId())));
-            return c -> switch (c.destino()) {
+                            .collect(Collectors.toMap(Usuario::getId, u -> u.getNegocio().getId()));
+            return c -> switch (c.destino) {
                 case DeComensal d -> comensales.contains(d.idComensal());
-                case DePersonal p -> p.idNegocio().equals(personal.get(p.idUsuario()));
+                case DePersonal p -> p.idNegocio().equals(negocioDelPersonal.get(p.idUsuario()));
             };
         } catch (RuntimeException e) {
             log.warn("No se pudieron revalidar las conexiones de tiempo real", e);
@@ -251,42 +291,80 @@ public class TiempoRealService implements DisposableBean {
     }
 
     // ---------------------------------------------------------------------------------------------
-    // Escribir en las conexiones (siempre desde el hilo de tiempo real)
+    // Colas de escritura
 
-    private void enviarA(Predicate<Conexion> filtro, String evento, Object datos) {
-        List.copyOf(conexiones).stream().filter(filtro).forEach(c -> enviar(c, evento, datos));
-    }
-
-    private void terminarA(Predicate<Conexion> filtro, String evento) {
-        List.copyOf(conexiones).stream().filter(filtro).forEach(c -> terminar(c, evento));
+    private void cadaUna(Predicate<Conexion> filtro, Consumer<Conexion> accion) {
+        List.copyOf(conexiones).stream().filter(filtro).forEach(accion);
     }
 
     private void enviar(Conexion conexion, String evento, Object datos) {
-        try {
-            conexion.emisor().send(SseEmitter.event().name(evento).data(datos));
-        } catch (IOException | IllegalStateException e) {
-            descartar(conexion);
-        }
+        encolar(conexion, () -> escribir(conexion, SseEmitter.event().name(evento).data(datos)));
     }
 
-    private void comentario(Conexion conexion) {
-        try {
-            conexion.emisor().send(SseEmitter.event().comment(""));
-        } catch (IOException | IllegalStateException e) {
-            descartar(conexion);
-        }
-    }
-
-    /** Avisa por qué se cierra y la cierra. */
+    /** Avisa por qué se cierra y la cierra. Deja de contar como abierta desde ya. */
     private void terminar(Conexion conexion, String evento) {
-        enviar(conexion, evento, Map.of());
-        descartar(conexion);
+        conexiones.remove(conexion);
+        encolar(conexion, () -> {
+            escribir(conexion, SseEmitter.event().name(evento).data(Map.of()));
+            completar(conexion);
+        });
     }
 
-    private void descartar(Conexion conexion) {
+    /** La cierra sin aviso (reemplazada por una más nueva o vencida). */
+    private void cerrar(Conexion conexion) {
         conexiones.remove(conexion);
+        encolar(conexion, () -> completar(conexion));
+    }
+
+    private void encolar(Conexion conexion, Runnable escritura) {
+        if (conexion.enCola.incrementAndGet() > MAXIMO_EN_COLA) {
+            // No está leyendo: fuera, sin esperar a que se destrabe.
+            conexion.enCola.decrementAndGet();
+            conexiones.remove(conexion);
+            completar(conexion);
+            return;
+        }
+        conexion.cola.add(escritura);
+        vaciar(conexion);
+    }
+
+    /** Un solo hilo virtual a la vez por conexión: sus mensajes salen en orden. */
+    private void vaciar(Conexion conexion) {
+        if (!conexion.escribiendo.compareAndSet(false, true)) {
+            return;
+        }
         try {
-            conexion.emisor().complete();
+            escritores.execute(() -> {
+                try {
+                    Runnable escritura;
+                    while ((escritura = conexion.cola.poll()) != null) {
+                        conexion.enCola.decrementAndGet();
+                        escritura.run();
+                    }
+                } finally {
+                    conexion.escribiendo.set(false);
+                    if (!conexion.cola.isEmpty()) {
+                        vaciar(conexion);
+                    }
+                }
+            });
+        } catch (RejectedExecutionException apagando) {
+            conexion.escribiendo.set(false);
+        }
+    }
+
+    private void escribir(Conexion conexion, SseEmitter.SseEventBuilder mensaje) {
+        try {
+            conexion.emisor.send(mensaje);
+        } catch (IOException | IllegalStateException e) {
+            conexiones.remove(conexion);
+            completar(conexion);
+        }
+    }
+
+    private static void completar(Conexion conexion) {
+        try {
+            conexion.emisor.complete();
         } catch (RuntimeException yaCerrada) {
             // La conexión ya se había cerrado del otro lado.
         }
@@ -294,7 +372,11 @@ public class TiempoRealService implements DisposableBean {
 
     @Override
     public void destroy() {
-        hilo.shutdownNow();
-        List.copyOf(conexiones).forEach(this::descartar);
+        latidos.shutdownNow();
+        List.copyOf(conexiones).forEach(c -> {
+            conexiones.remove(c);
+            completar(c);
+        });
+        escritores.shutdownNow();
     }
 }

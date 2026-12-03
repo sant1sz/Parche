@@ -44,6 +44,7 @@ import org.springframework.test.context.DynamicPropertySource;
         properties = {
                 "parche.tiempo-real.latido=PT0.5S",
                 "parche.tiempo-real.maximo-por-comensal=3",
+                "parche.tiempo-real.maximo-total=" + TiempoRealTest.MAXIMO_TOTAL,
                 "spring.datasource.hikari.maximum-pool-size=" + TiempoRealTest.POOL
         })
 @ActiveProfiles("demo")
@@ -52,6 +53,7 @@ import org.springframework.test.context.DynamicPropertySource;
 class TiempoRealTest {
 
     static final int POOL = 4;
+    static final int MAXIMO_TOTAL = 10;
     private static final String CONTRASENA = "demo-" + UUID.randomUUID();
     private static final String MESA_1 = "hGo0Aj_ObuejR_d4UPJumA";
     private static final String MESA_2 = "UNpYxN9KkvxDlc7z9edxJA";
@@ -144,13 +146,31 @@ class TiempoRealTest {
         }
 
         @Test
-        @DisplayName("un comensal puede tener 3 conexiones; la cuarta responde 429")
+        @DisplayName("con el máximo por comensal (3), una conexión nueva reemplaza a la más vieja")
         void limitePorComensal() throws Exception {
             String ana = unirse(MESA_1, "Ana");
+            List<ClienteSse> conexiones = new ArrayList<>();
             for (int i = 0; i < 3; i++) {
-                assertThat(abrir("/api/comensal/eventos", ana).estado()).isEqualTo(200);
+                conexiones.add(conectado("/api/comensal/eventos", ana));
             }
-            assertThat(abrir("/api/comensal/eventos", ana).estado()).isEqualTo(429);
+            // Una pestaña recargada deja atrás conexiones muertas: no por eso se queda sin tiempo real.
+            ClienteSse nueva = conectado("/api/comensal/eventos", ana);
+            conexiones.getFirst().esperarCierre(PRONTO);
+            assertThat(conexiones.subList(1, 3)).noneMatch(ClienteSse::terminada);
+            assertThat(nueva.terminada()).isFalse();
+            assertThat(tiempoReal.abiertas()).isEqualTo(3);
+        }
+
+        @Test
+        @DisplayName("con el máximo del servidor, una conexión más responde 429 con Retry-After")
+        void limiteDelServidor() throws Exception {
+            String mesero = ingresar(UsuariosDemo.CORREO_MESERO);
+            for (int i = 0; i < MAXIMO_TOTAL; i++) {
+                conectado("/api/personal/eventos", mesero);
+            }
+            ClienteSse una = abrir("/api/comensal/eventos", unirse(MESA_1, "Ana"));
+            assertThat(una.estado()).isEqualTo(429);
+            assertThat(una.respuesta().headers().firstValue("Retry-After")).contains("1");
         }
     }
 

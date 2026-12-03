@@ -25,4 +25,11 @@ public interface ComensalRepository extends JpaRepository<Comensal, Long> {
     long countByIdSesionAndConfirmadoEnIsNullAndRetiradoEnIsNull(Long idSesion);
 
     boolean existsByIdSesionAndConfirmadoEnIsNotNullAndRetiradoEnIsNull(Long idSesion);
+
+    /** De estas sesiones, las que tienen al menos un comensal confirmado y en la mesa. */
+    @Query("""
+            select distinct c.idSesion from Comensal c
+            where c.idSesion in :idsSesion and c.confirmadoEn is not null and c.retiradoEn is null
+            """)
+    List<Long> sesionesConConfirmados(Collection<Long> idsSesion);
 }
