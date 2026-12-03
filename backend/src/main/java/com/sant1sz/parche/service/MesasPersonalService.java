@@ -1,19 +1,21 @@
 package com.sant1sz.parche.service;
 
 import com.sant1sz.parche.config.UsuarioAutenticado;
+import com.sant1sz.parche.dto.LineaPedidoResponse;
 import com.sant1sz.parche.dto.MesaPersonalResponse;
 import com.sant1sz.parche.dto.RetirarComensalRequest;
 import com.sant1sz.parche.exception.ConflictoException;
 import com.sant1sz.parche.exception.RecursoNoEncontradoException;
 import com.sant1sz.parche.model.Comensal;
 import com.sant1sz.parche.model.EstadoPedido;
-import com.sant1sz.parche.model.Pedido;
 import com.sant1sz.parche.model.EstadoSesion;
+import com.sant1sz.parche.model.ItemPedido;
 import com.sant1sz.parche.model.Mesa;
+import com.sant1sz.parche.model.Pedido;
 import com.sant1sz.parche.model.SesionMesa;
 import com.sant1sz.parche.repository.ComensalRepository;
-import com.sant1sz.parche.repository.MesaRepository;
 import com.sant1sz.parche.repository.ItemPedidoRepository;
+import com.sant1sz.parche.repository.MesaRepository;
 import com.sant1sz.parche.repository.PedidoRepository;
 import com.sant1sz.parche.repository.SesionMesaRepository;
 import jakarta.persistence.EntityManager;
@@ -94,6 +96,7 @@ public class MesasPersonalService {
                 .stream()
                 .collect(Collectors.groupingBy(Pedido::getIdSesion));
         Map<Long, Totales> totales = totales(usuario, activas.stream().map(SesionMesa::getId).toList());
+        Map<Long, List<MesaPersonalResponse.PedidoEnCocina>> enCocina = enCocina(activas.stream().map(SesionMesa::getId).toList());
         return activas.stream()
                 .map(s -> respuesta(
                         s,
@@ -101,8 +104,18 @@ public class MesasPersonalService {
                         porSesion.getOrDefault(s.getId(), List.of()),
                         recibidosPorSesion.getOrDefault(s.getId(), List.of()),
                         totales,
+                        enCocina.getOrDefault(s.getId(), List.of()),
                         ahora))
                 .toList();
+    }
+
+    /** Una mesa del negocio, como en la lista (después de entregar o cancelar un pedido). */
+    @Transactional(readOnly = true)
+    public MesaPersonalResponse mesa(UsuarioAutenticado usuario, Long idSesion) {
+        SesionMesa sesion = sesiones.findById(idSesion)
+                .filter(s -> s.getIdNegocio().equals(usuario.idNegocio()))
+                .orElseThrow(() -> new RecursoNoEncontradoException(SESION_NO_ENCONTRADA));
+        return respuesta(usuario, sesion);
     }
 
     /**
@@ -129,6 +142,8 @@ public class MesasPersonalService {
         pedidos.forEach(id -> deLaSesion.get(id).confirmar(usuario.id(), ahora));
         sesion.registrarActividad(ahora);
         avisos.publishEvent(new AvisoTiempoReal.CambioEnMesa(sesion.getIdNegocio(), sesion.getId()));
+        // Sus pedidos retenidos llegan ahora a la cocina.
+        avisos.publishEvent(new AvisoTiempoReal.CambioEnCocina(sesion.getIdNegocio(), sesion.getId()));
         return respuesta(usuario, sesion);
     }
 
@@ -205,7 +220,36 @@ public class MesasPersonalService {
                 .toList();
         Mesa mesa = mesas.findById(sesion.getIdMesa()).orElseThrow();
         List<Pedido> recibidos = pedidos.findByIdSesionInAndEstado(List.of(sesion.getId()), EstadoPedido.RECIBIDO);
-        return respuesta(sesion, mesa, enLaMesa, recibidos, totales(usuario, List.of(sesion.getId())), reloj.instant());
+        return respuesta(sesion, mesa, enLaMesa, recibidos, totales(usuario, List.of(sesion.getId())),
+                enCocina(List.of(sesion.getId())).getOrDefault(sesion.getId(), List.of()), reloj.instant());
+    }
+
+    /**
+     * Por sesión, los pedidos que la cocina ve (de comensales confirmados, aunque después los hayan
+     * quitado) y todavía no se entregaron. Unas pocas consultas en total.
+     */
+    private Map<Long, List<MesaPersonalResponse.PedidoEnCocina>> enCocina(List<Long> idsSesion) {
+        if (idsSesion.isEmpty()) {
+            return Map.of();
+        }
+        pedidos.flush();
+        List<Pedido> activos = pedidos.findByIdSesionInAndEstadoInOrderByCreadoEnAscIdAsc(
+                idsSesion, List.of(EstadoPedido.RECIBIDO, EstadoPedido.EN_PREPARACION, EstadoPedido.LISTO));
+        if (activos.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, Comensal> comensalesPorId = comensales.findByIdSesionInOrderByOrdenAsc(idsSesion).stream()
+                .collect(Collectors.toMap(Comensal::getId, Function.identity()));
+        Map<Long, List<LineaPedidoResponse>> lineas = items
+                .findByIdPedidoInOrderByIdAsc(activos.stream().map(Pedido::getId).toList()).stream()
+                .collect(Collectors.groupingBy(ItemPedido::getIdPedido,
+                        Collectors.mapping(LineaPedidoResponse::de, Collectors.toList())));
+        return activos.stream()
+                .filter(p -> comensalesPorId.containsKey(p.getIdComensal()) && comensalesPorId.get(p.getIdComensal()).confirmado())
+                .collect(Collectors.groupingBy(Pedido::getIdSesion, Collectors.mapping(
+                        p -> new MesaPersonalResponse.PedidoEnCocina(p.getId(), p.getEstado(),
+                                comensalesPorId.get(p.getIdComensal()).getNombre(), lineas.getOrDefault(p.getId(), List.of())),
+                        Collectors.toList())));
     }
 
     /** Lo pedido y lo que está en el carrito de un comensal, en pesos. */
@@ -230,6 +274,7 @@ public class MesasPersonalService {
             List<Comensal> enLaMesa,
             List<Pedido> recibidos,
             Map<Long, Totales> totales,
+            List<MesaPersonalResponse.PedidoEnCocina> enCocina,
             Instant ahora) {
         // Pedidos que esperan al mesero: recibidos de alguien que está en la mesa sin confirmar.
         Set<Long> sinConfirmar = enLaMesa.stream()
@@ -252,6 +297,7 @@ public class MesasPersonalService {
                             return new MesaPersonalResponse.Comensal(
                                     c.getId(), c.getNombre(), c.getOrden(), c.confirmado(), t.pedido(), t.carrito());
                         })
-                        .toList());
+                        .toList(),
+                enCocina);
     }
 }

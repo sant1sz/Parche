@@ -42,6 +42,16 @@ export type MesaPersonal = {
   /** Pedidos que la cocina todavía no ve porque su comensal está sin confirmar. */
   pedidosPorConfirmar: number;
   comensales: ComensalMesa[];
+  /** Pedidos que la cocina ve y todavía no se entregaron, en orden de llegada. */
+  pedidos: PedidoEnCocina[];
+};
+
+/** Un pedido en la cocina, visto por el mesero (con quién lo pidió). */
+export type PedidoEnCocina = {
+  id: number;
+  estado: "RECIBIDO" | "EN_PREPARACION" | "LISTO";
+  comensal: string;
+  lineas: { cantidad: number; producto: string; nota: string | null }[];
 };
 
 /** totalPedido: lo que ya pidió (enviado, sin cancelados); totalCarrito: lo que no ha enviado. En pesos. */
@@ -88,6 +98,14 @@ export const retirarComensal = (
     method: "POST",
     body: JSON.stringify({ totalPedido, totalCarrito, confirmado }),
   });
+
+/** El mesero llevó el pedido a la mesa. Responde la mesa actualizada. */
+export const entregarPedido = (idPedido: number) =>
+  pedirApi<MesaPersonal>(`/personal/pedidos/${idPedido}/entregado`, { method: "POST" });
+
+/** Cancela un pedido que todavía no está listo; la cocina lo ve tachado hasta "Entendido". */
+export const cancelarPedido = (idPedido: number) =>
+  pedirApi<MesaPersonal>(`/personal/pedidos/${idPedido}/cancelar`, { method: "POST" });
 
 export const cerrarMesa = (idSesion: number) =>
   pedirApi<void>(`/personal/sesiones/${idSesion}/cerrar`, { method: "POST" });

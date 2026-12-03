@@ -29,6 +29,8 @@ Este es un primer sistema, pequeño a propósito: colores en dos temas, tipograf
 - **Colores de comensal:** cada persona de la mesa tiene un color. "Tú" siempre es `accent`; el segundo, `comensal-2`; el tercero, `comensal-3`. Se usan como relleno de avatares y de las cantidades, con texto `on-accent`. Como texto de color solo en Noche. Para más de tres personas, repite la secuencia y apóyate en las iniciales: el color nunca es la única pista.
 - **Color y nombre van siempre juntos.** En el celular de cada comensal, él se ve en `accent` ("Tú") y ve a los demás, en su orden de llegada, en `comensal-2`, `comensal-3`, `comensal-2`… Como cada uno se ve a sí mismo en `accent`, el color de una persona cambia según quién mire: por eso nunca la identifica solo, y siempre va junto a su nombre o sus iniciales.
 - **En las vistas del personal** (mesero, cocina) los colores son fijos por orden de llegada a la mesa: el primero `accent`, el segundo `comensal-2`, el tercero `comensal-3`, y se repite. También van siempre con el nombre o las iniciales.
+- **Colores de estado** (solo en la cocina): `estado-nuevo` (amarillo, el pedido que nadie empezó) y `estado-listo` (verde, listo para llevar). Van como relleno de una franja, con el texto en `on-accent`. "Preparando" no tiene color propio: va en `surface`. `estado-nuevo` es el mismo en los dos temas y en Día lleva un borde `ink` de 2 px. No se usan fuera de la cocina ni para acciones.
+- **El estado siempre se escribe** ("Nuevo", "Preparando", "Listo", "Cancelado"). Nunca se comunica solo con el color, igual que el nombre siempre acompaña al color del comensal.
 
 ## Tipografía
 
@@ -66,6 +68,15 @@ Este es un primer sistema, pequeño a propósito: colores en dos temas, tipograf
 - Si la acción tiene consecuencias de dinero, la segunda confirmación las dice con el monto, en un recuadro con borde `line` debajo del elemento. Por ejemplo, al quitar a alguien que ya pidió: "Juan tiene $23.000 en pedidos. Seguirán en la cuenta de la mesa."
 - `accent` sigue reservado para la única acción principal de la pantalla, si la hay.
 - **Estado de la actualización:** bajo el título de una vista del personal que se actualiza sola, en `small` `ink-muted` y como `role="status"`: "En vivo: los cambios llegan al instante." o "Reconectando. Mientras tanto, se actualiza cada 15 segundos." Sin colores ni íconos: no es un error. El menú del cliente no muestra este estado.
+
+## Pantalla de cocina
+
+- Se usa en una tablet o un computador en horizontal (1024–1366 px), mirada a 2–3 m, a veces con las manos mojadas. Tema `noche` por defecto.
+- Tipografía propia: `cocina-mesa` (56 px, Bricolage) para el número de mesa, `cocina-linea` (28 px) para "2 × Tinto", `cocina-nota` (22 px, `ink-muted`) para la nota y `cocina-etiqueta` (20 px) para el estado, la hora y los botones.
+- Los botones miden al menos 64 px de alto, con `radius-lg`. La acción principal de cada pedido ("Empezar", "Listo", "Entregado", "Entendido") va en `ink` con `on-ink`; la secundaria ("Ya está listo"), en `surface`. "Listo", "Ya está listo" y "Entregado" esperan 5 s antes de enviarse, con "Deshacer" (en `ink`) y la cuenta regresiva escrita. No hay `accent` en esta pantalla.
+- Una tarjeta por mesa, con sus pedidos en orden de llegada a la cocina. Las tarjetas van en columnas de al menos 27rem (432 px) que crecen para llenar el ancho: dos columnas a 1366 px (aun con una barra de desplazamiento de 15 px) y tres a 1920 px. Ver todas las mesas sin tocar la pantalla importa más que un nombre largo en una sola línea. Si un nombre se parte ("12 × Arepa de chócolo con quesito" mide 466 px), su segunda línea y la nota empiezan donde empieza el nombre, no debajo de la cantidad (sangría colgante), para que se lea como un solo producto. "Listos para llevar" queda fija a la derecha. Cada pedido empieza con una franja de estado: el estado escrito a la izquierda y cuánto lleva a la derecha, corto para leerse de lejos ("ahora", "6 min", "1 h 5 min"). Los listos pasan a la columna "Listos para llevar", a la derecha.
+- Un pedido cancelado queda en su tarjeta hasta que alguien toque "Entendido": la franja dice "Cancelado" (con un ícono), debajo "El mesero lo canceló." y las líneas tachadas.
+- Sin nombres de comensales ni montos: la cocina solo necesita la mesa, qué hacer y la nota.
 
 ## Implementación
 

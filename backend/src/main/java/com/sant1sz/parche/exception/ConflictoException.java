@@ -24,6 +24,11 @@ public class ConflictoException extends RuntimeException {
                 "Lo de " + nombre + " cambió mientras mirabas. Revisa el aviso y vuelve a confirmar.");
     }
 
+    public static ConflictoException estadoDesactualizado() {
+        return new ConflictoException("ESTADO_DESACTUALIZADO",
+                "Este pedido ya cambió en otra pantalla. Revisa cómo quedó.");
+    }
+
     public static ConflictoException listaDesactualizada() {
         return new ConflictoException("LISTA_DESACTUALIZADA",
                 "La mesa cambió mientras la mirabas. Revisa la lista y vuelve a confirmar.");

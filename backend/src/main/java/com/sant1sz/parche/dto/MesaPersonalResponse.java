@@ -1,5 +1,6 @@
 package com.sant1sz.parche.dto;
 
+import com.sant1sz.parche.model.EstadoPedido;
 import com.sant1sz.parche.model.EstadoSesion;
 import java.time.Instant;
 import java.util.List;
@@ -11,6 +12,8 @@ import java.util.List;
  * @param porConfirmar cuántos comensales esperan que el mesero confirme que están en la mesa
  * @param pedidosPorConfirmar pedidos que la cocina todavía no ve porque su comensal está sin confirmar
  * @param comensales  quienes están en la mesa (sin los retirados), en orden de llegada
+ * @param pedidos     los que la cocina ve y todavía no se entregaron (recibidos, en preparación o
+ *                    listos), en orden de llegada
  */
 public record MesaPersonalResponse(
         Long idSesion,
@@ -21,7 +24,12 @@ public record MesaPersonalResponse(
         boolean revisar,
         int porConfirmar,
         int pedidosPorConfirmar,
-        List<Comensal> comensales) {
+        List<Comensal> comensales,
+        List<PedidoEnCocina> pedidos) {
+
+    /** {@code comensal}: quién lo pidió (para el mesero; la cocina no ve nombres). */
+    public record PedidoEnCocina(Long id, EstadoPedido estado, String comensal, List<LineaPedidoResponse> lineas) {
+    }
 
     /**
      * @param totalPedido  lo que ya pidió (pedidos enviados, sin cancelados), en pesos. El mesero lo ve

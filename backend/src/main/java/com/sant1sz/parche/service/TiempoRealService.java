@@ -16,6 +16,7 @@ import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -48,6 +49,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
  * <ul>
  *   <li>{@value #EVENTO_MESA}: cambió algo en la mesa del comensal;</li>
  *   <li>{@value #EVENTO_MESAS}: cambió una mesa del negocio (para el personal), con su {@code idSesion};</li>
+ *   <li>{@value #EVENTO_PEDIDOS}: cambió lo que ve la cocina del negocio;</li>
  *   <li>{@value #EVENTO_FIN}: el lugar o la sesión terminó; la conexión se cierra enseguida;</li>
  *   <li>{@value #EVENTO_RECONECTAR}: la conexión se cierra a propósito y la web debe abrir otra ya
  *       (al personal, a la mitad de la vida de su token, para que la reconexión renueve la cookie).</li>
@@ -66,6 +68,7 @@ public class TiempoRealService implements DisposableBean {
     public static final String EVENTO_CONECTADA = "conectada";
     public static final String EVENTO_MESA = "mesa";
     public static final String EVENTO_MESAS = "mesas";
+    public static final String EVENTO_PEDIDOS = "pedidos";
     public static final String EVENTO_FIN = "fin";
     public static final String EVENTO_RECONECTAR = "reconectar";
 
@@ -74,6 +77,7 @@ public class TiempoRealService implements DisposableBean {
 
     private static final Logger log = LoggerFactory.getLogger(TiempoRealService.class);
     private static final Set<Rol> ROLES_PERSONAL = EnumSet.of(Rol.MESERO, Rol.DUENO);
+    private static final Set<Rol> ROLES_COCINA = EnumSet.of(Rol.COCINA, Rol.DUENO);
 
     /** A quién pertenece una conexión. */
     private sealed interface Destino {
@@ -84,6 +88,10 @@ public class TiempoRealService implements DisposableBean {
     }
 
     private record DePersonal(Long idNegocio, Long idUsuario) implements Destino {
+    }
+
+    /** La pantalla de la cocina (cocina o dueño). */
+    private record DeCocina(Long idNegocio, Long idUsuario) implements Destino {
     }
 
     /** Una conexión abierta y su cola de escritura. {@code reconectarEn}: cuándo se le pide abrir otra. */
@@ -153,6 +161,15 @@ public class TiempoRealService implements DisposableBean {
         return abrir(destino, ahora, reconectar.isBefore(maximo) ? reconectar : maximo, propiedades.maximoPorUsuario());
     }
 
+    /** Conexión de la pantalla de cocina: recibe los avisos de la cocina de su negocio. Renueva como el personal. */
+    public SseEmitter conectarCocina(UsuarioAutenticado usuario, Jwt token) {
+        Instant ahora = reloj.instant();
+        Instant reconectar = mitadDeVida(token, ahora);
+        Instant maximo = ahora.plus(propiedades.duracionMaxima());
+        Destino destino = new DeCocina(usuario.idNegocio(), usuario.id());
+        return abrir(destino, ahora, reconectar.isBefore(maximo) ? reconectar : maximo, propiedades.maximoPorUsuario());
+    }
+
     /** Conexiones abiertas en este momento (para las pruebas). */
     public int abiertas() {
         return conexiones.size();
@@ -212,8 +229,10 @@ public class TiempoRealService implements DisposableBean {
                 && d.idSesion().equals(aviso.idSesion())
                 && d.idNegocio().equals(aviso.idNegocio());
         Predicate<Conexion> delPersonal = c -> c.destino instanceof DePersonal p && p.idNegocio().equals(aviso.idNegocio());
+        Predicate<Conexion> deLaCocina = c -> c.destino instanceof DeCocina k && k.idNegocio().equals(aviso.idNegocio());
         Map<String, Long> mesa = Map.of("idSesion", aviso.idSesion());
         switch (aviso) {
+            case AvisoTiempoReal.CambioEnCocina cocina -> cadaUna(deLaCocina, c -> enviar(c, EVENTO_PEDIDOS, Map.of()));
             case AvisoTiempoReal.CambioEnMesa cambio -> {
                 cadaUna(deLaMesa, c -> enviar(c, EVENTO_MESA, Map.of()));
                 cadaUna(delPersonal, c -> enviar(c, EVENTO_MESAS, mesa));
@@ -270,24 +289,31 @@ public class TiempoRealService implements DisposableBean {
                     .filter(DeComensal.class::isInstance)
                     .map(d -> ((DeComensal) d).idComensal())
                     .collect(Collectors.toSet()));
-            Set<Long> idsPersonal = todas.stream()
-                    .map(c -> c.destino)
-                    .filter(DePersonal.class::isInstance)
-                    .map(d -> ((DePersonal) d).idUsuario())
+            Set<Long> idsUsuarios = todas.stream()
+                    .map(c -> switch (c.destino) {
+                        case DePersonal p -> p.idUsuario();
+                        case DeCocina k -> k.idUsuario();
+                        case DeComensal d -> null;
+                    })
+                    .filter(Objects::nonNull)
                     .collect(Collectors.toSet());
-            Map<Long, Long> negocioDelPersonal = idsPersonal.isEmpty()
+            Map<Long, Usuario> activos = idsUsuarios.isEmpty()
                     ? Map.of()
-                    : usuarios.buscarActivos(idsPersonal).stream()
-                            .filter(u -> ROLES_PERSONAL.contains(u.getRol()))
-                            .collect(Collectors.toMap(Usuario::getId, u -> u.getNegocio().getId()));
+                    : usuarios.buscarActivos(idsUsuarios).stream().collect(Collectors.toMap(Usuario::getId, u -> u));
             return c -> switch (c.destino) {
                 case DeComensal d -> comensales.contains(d.idComensal());
-                case DePersonal p -> p.idNegocio().equals(negocioDelPersonal.get(p.idUsuario()));
+                case DePersonal p -> puede(activos.get(p.idUsuario()), p.idNegocio(), ROLES_PERSONAL);
+                case DeCocina k -> puede(activos.get(k.idUsuario()), k.idNegocio(), ROLES_COCINA);
             };
         } catch (RuntimeException e) {
             log.warn("No se pudieron revalidar las conexiones de tiempo real", e);
             return c -> true;
         }
+    }
+
+    /** Sigue activa, en el mismo negocio y con un rol que ve ese canal. */
+    private static boolean puede(Usuario usuario, Long idNegocio, Set<Rol> roles) {
+        return usuario != null && roles.contains(usuario.getRol()) && idNegocio.equals(usuario.getNegocio().getId());
     }
 
     // ---------------------------------------------------------------------------------------------
