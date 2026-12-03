@@ -226,7 +226,7 @@ Dos conexiones de Server-Sent Events (`text/event-stream`). Ver la sección [Tie
 | `GET /api/comensal/eventos` | Comensal (cookie del comensal) | `mesa`: cambió algo en su mesa. `fin`: su lugar o la mesa terminó. |
 | `GET /api/personal/eventos` | Mesero o dueño | `mesas` con `{ "idSesion" }`: cambió una mesa de su negocio. `reconectar`: abrir otra conexión ya (a la mitad de la vida de la sesión). `fin`: la sesión ya no vale. |
 
-Las dos envían `conectada` al abrir y un comentario vacío cada 20 s. Sin sesión válida responden 401; con el rol de cocina, 403 (tendrá su canal en el bloque 7); con demasiadas conexiones abiertas, 429 (`DEMASIADAS_CONEXIONES`: 3 por comensal, 5 por persona del personal).
+Las dos envían `conectada` al abrir y un comentario vacío cada 20 s. Sin sesión válida responden 401; con el rol de cocina, 403 (tendrá su canal en el bloque 7); con el servidor lleno, 429 (`DEMASIADAS_CONEXIONES`, con `Retry-After`). Cada comensal puede tener 5 conexiones y cada persona del personal 10; una más reemplaza a la más vieja, porque una pestaña recargada o que vuelve del segundo plano deja conexiones muertas que el servidor solo descubre en el siguiente latido.
 
 ### Errores
 
@@ -312,7 +312,8 @@ La mesa y el mesero ven los cambios al instante, con Server-Sent Events: `SseEmi
 - **Aislamiento.** La mesa y el negocio de cada conexión salen de la sesión autenticada, nunca de la petición. Un comensal recibe solo lo de su mesa; el personal, solo lo de su negocio.
 - **Cortes.** Al quitar a alguien se cierra su conexión, y al cerrar la mesa, las de todos. Cada 20 s un latido revalida todas las conexiones con las mismas reglas de cada petición (lugar vigente, mesa no abandonada, usuario activo con el rol y el negocio de siempre) y corta las que ya no valen.
 - **Sesión del personal.** El servidor cierra su conexión a la mitad de la vida del token con el evento `reconectar`. La reconexión pasa por el filtro de renovación y recibe una cookie nueva, como cualquier petición: quien solo mira la pantalla no termina en el ingreso.
-- **La base de datos.** Una conexión abierta no ocupa una conexión del pool (`spring.jpa.open-in-view=false`). Solo el latido toma una, un momento, para revalidar a todos.
+- **La base de datos.** Una conexión abierta no ocupa una conexión del pool (`spring.jpa.open-in-view=false`). Solo el latido toma una, un momento, para revalidar a todos con unas pocas consultas en total.
+- **Escritura.** Cada conexión tiene su propia cola, que vacía un hilo virtual: una conexión lenta (un celular que perdió la señal) solo se frena a sí misma. Si su cola se llena, se descarta. El latido corre en su propio hilo, así que sus consultas no demoran los avisos.
 - **En la web** (`lib/en-vivo.ts`):
   - Al abrir o reabrir la conexión se recarga el estado completo.
   - `EventSource` no dice el código HTTP de un error. Ante un error, la web consulta el GET normal: si la sesión terminó (401), muestra su pantalla y no reintenta. Si fue la red o el servidor, reintenta con espera creciente (1, 2, 4… hasta 30 s) y, mientras tanto, vuelve a la actualización periódica (10 s en la mesa, 15 s en el mesero). Conectada, la actualización periódica es cada minuto, de respaldo.
