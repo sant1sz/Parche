@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { PagosNegocioPagina } from "./PagosNegocio";
 
 export const metadata: Metadata = {
-  title: "Bre-B",
+  title: "Pagos y Wi-Fi",
   robots: { index: false },
 };
 

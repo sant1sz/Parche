@@ -1,9 +1,10 @@
 "use client";
 
-import { Bell, CircleAlert, CircleCheck, Clock, Minus, Plus, ReceiptText } from "lucide-react";
+import { Bell, CircleAlert, CircleCheck, Clock, Minus, Plus, ReceiptText, Wifi } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Avatar, colorRelativo, type ColorComensal } from "@/components/Avatar";
 import { Hoja } from "@/components/Hoja";
+import { HojaWifi } from "@/components/HojaWifi";
 import { Logotipo } from "@/components/Logotipo";
 import { Categorias } from "@/components/menu/Categorias";
 import { NotaItem } from "@/components/NotaItem";
@@ -12,6 +13,7 @@ import { formatearPesos } from "@/lib/formato";
 import type { NegocioResumen } from "@/lib/mesa";
 import { type Comprobacion } from "@/lib/en-vivo";
 import { useEnVivo } from "@/lib/use-en-vivo";
+import { wifiParaComensal } from "@/lib/wifi";
 import { HojaCuenta } from "./HojaCuenta";
 import { HojaLlamado } from "./HojaLlamado";
 import { IconoDelLlamado } from "./IconoDelLlamado";
@@ -41,13 +43,16 @@ type Hojas =
   | { tipo: "pedido" }
   | { tipo: "mesa" }
   | { tipo: "cuenta" }
-  | { tipo: "llamado" };
+  | { tipo: "llamado" }
+  | { tipo: "wifi" };
 
 type Aviso = { texto: string; error: boolean } | null;
 
 type Props = {
   negocio: NegocioResumen;
   numeroMesa: number;
+  /** El negocio tiene Wi-Fi para clientes: quien está confirmado lo puede compartir desde "La mesa". */
+  hayWifi: boolean;
   /** El lugar de la persona terminó (la quitaron, se cerró la mesa…): 401 de la API. */
   alTerminar: (error: ErrorApi) => void;
   /** "No soy yo": borra la cookie en este navegador. */
@@ -55,7 +60,7 @@ type Props = {
 };
 
 /** El menú de la mesa: elegir, ver lo que elige cada uno y "Pedir". Docs: docs/diseno, "Patrones del menú del cliente". */
-export function MenuMesa({ negocio, numeroMesa, alTerminar, alSalir }: Props) {
+export function MenuMesa({ negocio, numeroMesa, hayWifi, alTerminar, alSalir }: Props) {
   const [menu, setMenu] = useState<MenuComensal | null>(null);
   const [mesa, setMesa] = useState<MesaComensal | null>(null);
   const [hoja, setHoja] = useState<Hojas>(null);
@@ -440,8 +445,11 @@ export function MenuMesa({ negocio, numeroMesa, alTerminar, alSalir }: Props) {
           alCerrar={() => setHoja(null)}
           alSalir={alSalir}
           alVerCuenta={() => setHoja({ tipo: "cuenta" })}
+          alCompartirWifi={hayWifi && mesa.yoConfirmado ? () => setHoja({ tipo: "wifi" }) : null}
         />
       )}
+
+      {hoja?.tipo === "wifi" && <HojaWifi traer={wifiParaComensal} alCerrar={() => setHoja({ tipo: "mesa" })} />}
 
       {hoja?.tipo === "cuenta" && (
         <HojaCuenta
@@ -764,6 +772,7 @@ function HojaLaMesa({
   alCerrar,
   alSalir,
   alVerCuenta,
+  alCompartirWifi,
 }: {
   mesa: MesaComensal;
   yo: PersonaMesa;
@@ -772,6 +781,8 @@ function HojaLaMesa({
   alCerrar: () => void;
   alSalir: () => void;
   alVerCuenta: () => void;
+  /** null: el negocio no tiene Wi-Fi o la persona todavía no está confirmada. */
+  alCompartirWifi: (() => void) | null;
 }) {
   return (
     <Hoja titulo="La mesa" alCerrar={alCerrar}>
@@ -810,9 +821,21 @@ function HojaLaMesa({
           </section>
         ))}
         <p className="border-t border-line pt-4 text-heading">Pedido en la mesa: {formatearPesos(mesa.totalMesa)}</p>
-        <button type="button" onClick={alVerCuenta} className="h-12 rounded-lg bg-surface px-4 text-label">
-          Ver la cuenta
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={alVerCuenta} className="h-12 flex-1 rounded-lg bg-surface px-4 text-label whitespace-nowrap">
+            Ver la cuenta
+          </button>
+          {alCompartirWifi && (
+            <button
+              type="button"
+              onClick={alCompartirWifi}
+              className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-lg bg-surface px-4 text-label whitespace-nowrap"
+            >
+              <Wifi size={20} strokeWidth={2} aria-hidden="true" className="shrink-0" />
+              Compartir el Wi-Fi
+            </button>
+          )}
+        </div>
         <button type="button" onClick={alSalir} className="h-12 self-start rounded-md px-1 text-label text-ink-muted underline">
           No soy {yo.nombre}
         </button>

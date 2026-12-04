@@ -30,6 +30,8 @@ export type SesionComensal = {
   negocio: NegocioResumen;
   yo: { id: number; nombre: string; orden: number; confirmado: boolean };
   comensales: { id: number; nombre: string; orden: number }[];
+  /** El negocio tiene Wi-Fi para clientes (sin la red ni la clave: esas llegan con lib/wifi.ts). */
+  hayWifi: boolean;
 };
 
 export type MesaPersonal = {
@@ -75,6 +77,12 @@ export type CuentaMesa = {
 /** Lo que el servidor devuelve al cerrar una mesa con pendientes (409 CIERRE_CON_PENDIENTES). */
 export type PendientesDeCierre = { sinPagar: { nombre: string; monto: number }[]; pagosPorConfirmar: number; pedidosSinEntregar: number };
 
+/**
+ * Al confirmar (o abrir) una mesa con más de 2 horas sin actividad y algo pendiente, puede que sea de un
+ * grupo que ya se fue (409 PENDIENTES_DE_ANTES). idSesion: la sesión anterior, para cerrarla.
+ */
+export type PendientesDeAntes = PendientesDeCierre & { idSesion: number };
+
 /** Un pedido en la cocina, visto por el mesero (con quién lo pidió). */
 export type PedidoEnCocina = {
   id: number;
@@ -114,10 +122,14 @@ export const salirDeLaMesa = () => pedirApi<void>("/comensal/salir", { method: "
 
 export const mesasAbiertas = () => pedirApi<MesaPersonal[]>("/personal/mesas");
 
-export const confirmarComensales = (idSesion: number, comensales: number[]) =>
+/**
+ * En una mesa para revisar con pendientes responde 409 PENDIENTES_DE_ANTES; con revisado ("Es el mismo
+ * grupo"), confirma igual.
+ */
+export const confirmarComensales = (idSesion: number, comensales: number[], revisado = false) =>
   pedirApi<MesaPersonal>(`/personal/sesiones/${idSesion}/confirmar`, {
     method: "POST",
-    body: JSON.stringify({ comensales }),
+    body: JSON.stringify({ comensales, revisado }),
   });
 
 /** Con lo que el mesero vio en el aviso. Si cambió, responde 409 MONTO_DESACTUALIZADO y no quita a nadie. */
