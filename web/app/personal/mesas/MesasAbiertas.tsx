@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, BellRing, CircleAlert, Clock, TriangleAlert } from "lucide-react";
+import { ArrowLeft, BellRing, CircleAlert, Clock, Plus, TriangleAlert, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Avatar, colorFijo } from "@/components/Avatar";
@@ -21,6 +21,7 @@ import {
 } from "@/lib/mesa";
 import { formatearPesos } from "@/lib/formato";
 import { CuentaDeMesa } from "./CuentaDeMesa";
+import { HojaAbrirMesa, HojaAgregarPersona, estadoDePersona, rutaPedir } from "./Atender";
 import { AvisoDeSonido, ListaDeLlamados } from "./Llamados";
 import { avisosDe, avisosNuevos, llamadosOrdenados, tituloDeMesas } from "@/lib/llamado-logica";
 import { activarTimbre, sonarLlamado, timbreActivo } from "@/lib/timbre";
@@ -60,6 +61,8 @@ export function MesasAbiertas() {
   const [sonido, setSonido] = useState(false);
   const [ahora, setAhora] = useState(0);
   const avisosConocidos = useRef<Map<number, string> | null>(null);
+  // Modo mesero: la hoja de "Abrir mesa" o la de "Agregar persona" de una mesa.
+  const [hoja, setHoja] = useState<{ tipo: "abrir" } | { tipo: "agregar"; idSesion: number } | null>(null);
 
   /** Trae las mesas. Devuelve las nuevas, o null si no se pudo. */
   const cargar = useCallback(async (): Promise<MesaPersonal[] | null> => {
@@ -104,6 +107,10 @@ export function MesasAbiertas() {
   useEffect(() => {
     void cargar();
   }, [cargar]);
+
+  // Next guarda el estado de la vista al salir (por ejemplo, a "Pedir para…") y lo devuelve al volver: al
+  // salir se cierra la hoja de "Abrir mesa" o de "Agregar persona", para no volver con ella abierta.
+  useEffect(() => () => setHoja(null), []);
 
   // Actualización periódica: cada 15 s sin conexión en vivo; con ella, cada minuto (para "hace X
   // min" y las mesas que se abandonan solas). Con la pestaña oculta, nada.
@@ -154,6 +161,20 @@ export function MesasAbiertas() {
     version.current += 1;
     setEstado((e) => (e.tipo === "listo" ? { ...e, mesas: e.mesas.map((m) => (m.idSesion === mesa.idSesion ? mesa : m)) } : e));
   };
+  // Una mesa recién abierta entra a la lista (al final: van de la que se abrió primero a la última).
+  const reemplazarOAgregar = (mesa: MesaPersonal) => {
+    version.current += 1;
+    setEstado((e) =>
+      e.tipo !== "listo"
+        ? e
+        : {
+            ...e,
+            mesas: e.mesas.some((m) => m.idSesion === mesa.idSesion)
+              ? e.mesas.map((m) => (m.idSesion === mesa.idSesion ? mesa : m))
+              : [...e.mesas, mesa],
+          },
+    );
+  };
   const quitar = (idSesion: number) => {
     version.current += 1;
     setEstado((e) => (e.tipo === "listo" ? { ...e, mesas: e.mesas.filter((m) => m.idSesion !== idSesion) } : e));
@@ -200,7 +221,17 @@ export function MesasAbiertas() {
 
       <main className="flex flex-1 flex-col gap-6 px-5 py-6">
         <div className="flex flex-col gap-1">
-          <h1 className="text-title">Mesas abiertas</h1>
+          <div className="flex items-center justify-between gap-3">
+            <h1 className="text-title">Mesas abiertas</h1>
+            <button
+              type="button"
+              onClick={() => setHoja({ tipo: "abrir" })}
+              className="flex h-11 shrink-0 items-center gap-2 rounded-md bg-surface px-3 text-label"
+            >
+              <Plus size={20} strokeWidth={2} aria-hidden="true" />
+              Abrir mesa
+            </button>
+          </div>
           <p role="status" className="text-small text-ink-muted">
             {TEXTO_EN_VIVO[enVivo]}
           </p>
@@ -219,16 +250,40 @@ export function MesasAbiertas() {
 
         {mesas.length === 0 ? (
           <p className="max-w-md text-body text-ink-muted">
-            No hay mesas abiertas. Cuando alguien escanee el código de una mesa, aparecerá aquí.
+            No hay mesas abiertas. Cuando alguien escanee el código de una mesa, aparecerá aquí. Si llega un grupo sin
+            celulares, ábrela con &ldquo;Abrir mesa&rdquo;.
           </p>
         ) : (
           <ul className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
             {mesas.map((mesa) => (
-              <TarjetaMesa key={mesa.idSesion} mesa={mesa} alCambiar={reemplazar} alCerrar={quitar} alRecargar={cargar} />
+              <TarjetaMesa
+                key={mesa.idSesion}
+                mesa={mesa}
+                alCambiar={reemplazar}
+                alCerrar={quitar}
+                alRecargar={cargar}
+                alAgregarPersona={() => setHoja({ tipo: "agregar", idSesion: mesa.idSesion })}
+              />
             ))}
           </ul>
         )}
       </main>
+
+      {hoja?.tipo === "abrir" && (
+        <HojaAbrirMesa
+          alCerrar={() => setHoja(null)}
+          alAbrir={(mesa) => {
+            reemplazarOAgregar(mesa);
+            // Abierta la mesa, lo siguiente es decir quién está.
+            setHoja({ tipo: "agregar", idSesion: mesa.idSesion });
+          }}
+        />
+      )}
+      {hoja?.tipo === "agregar" &&
+        (() => {
+          const mesa = mesas.find((m) => m.idSesion === hoja.idSesion);
+          return mesa ? <HojaAgregarPersona mesa={mesa} alCambiar={reemplazarOAgregar} alCerrar={() => setHoja(null)} /> : null;
+        })()}
     </div>
   );
 }
@@ -244,10 +299,13 @@ function TarjetaMesa({
   alCambiar,
   alCerrar,
   alRecargar,
+  alAgregarPersona,
 }: {
   mesa: MesaPersonal;
   alCambiar: (m: MesaPersonal) => void;
   alCerrar: (idSesion: number) => void;
+  /** Abre "Agregar persona" (alguien sin celular). */
+  alAgregarPersona: () => void;
   /** Vuelve a traer las mesas: por ejemplo, si el monto que se veía ya cambió. */
   alRecargar: () => Promise<MesaPersonal[] | null>;
 }) {
@@ -327,6 +385,10 @@ function TarjetaMesa({
   }
 
   const pendientes = mesa.comensales.filter((c) => !c.confirmado);
+  // Pagada, sin nada pendiente y sin nadie por confirmar: lo que sigue es cerrarla, y "Cerrar mesa" pasa a
+  // ser la acción principal de la tarjeta (docs/diseno, "Acciones en listas del personal").
+  const listaParaCerrar = mesa.cuenta.total > 0 && mesa.cuenta.pagada && mesa.porConfirmar === 0 && pendientesConocidos(mesa) === null;
+  const estiloCerrar = listaParaCerrar ? "bg-ink text-on-ink" : "bg-surface";
 
   return (
     <li className="flex flex-col gap-4 rounded-lg border border-line p-5" aria-labelledby={`mesa-${mesa.idSesion}`}>
@@ -396,8 +458,17 @@ function TarjetaMesa({
                 <Avatar nombre={c.nombre} color={colorFijo(c.orden)} />
                 <div className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-heading">{c.nombre}</span>
-                  <span className="text-small text-ink-muted">{c.confirmado ? "Confirmado" : "Por confirmar"}</span>
+                  <span className="text-small text-ink-muted">{estadoDePersona(c)}</span>
                 </div>
+                {!visto && c.confirmado && mesa.estado === "ABIERTA" && (
+                  <Link
+                    href={rutaPedir(mesa.idSesion, c.id)}
+                    aria-label={`Pedir para ${c.nombre}`}
+                    className="flex h-11 shrink-0 items-center rounded-md bg-surface px-3 text-label"
+                  >
+                    Pedir
+                  </Link>
+                )}
                 {!visto ? (
                   <button
                     type="button"
@@ -423,6 +494,15 @@ function TarjetaMesa({
           );
         })}
       </ul>
+
+      <button
+        type="button"
+        onClick={alAgregarPersona}
+        className="flex h-11 items-center gap-2 self-start rounded-md bg-surface px-3 text-label"
+      >
+        <UserPlus size={20} strokeWidth={2} aria-hidden="true" />
+        Agregar persona
+      </button>
 
       {mesa.pedidos.length > 0 && (
         <section aria-labelledby={`cocina-${mesa.idSesion}`} className="flex flex-col gap-2">
@@ -588,7 +668,7 @@ function TarjetaMesa({
                     }
                   })
                 }
-                className="h-12 flex-1 rounded-lg bg-surface px-4 text-label"
+                className={`h-12 flex-1 rounded-lg px-4 text-label ${estiloCerrar}`}
               >
                 Sí, cerrar
               </button>
@@ -598,7 +678,7 @@ function TarjetaMesa({
             </div>
           </div>
         ) : (
-          <button type="button" onClick={() => setPreguntando("cerrar")} className="h-12 rounded-lg bg-surface px-4 text-label">
+          <button type="button" onClick={() => setPreguntando("cerrar")} className={`h-12 rounded-lg px-4 text-label ${estiloCerrar}`}>
             Cerrar mesa
           </button>
         )}

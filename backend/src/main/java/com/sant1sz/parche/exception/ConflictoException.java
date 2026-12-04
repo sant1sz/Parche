@@ -1,5 +1,7 @@
 package com.sant1sz.parche.exception;
 
+import java.util.List;
+
 /** La operación no se puede hacer en el estado actual de los datos. Responde 409 con su código. */
 public class ConflictoException extends RuntimeException {
 
@@ -12,6 +14,11 @@ public class ConflictoException extends RuntimeException {
 
     public static ConflictoException mesaLlena(int maximo) {
         return new ConflictoException("MESA_LLENA", "La mesa ya tiene " + maximo + " personas. Pide ayuda al personal.");
+    }
+
+    /** El mismo límite, dicho al mesero ("Agregar persona" o una parte aparte). */
+    public static ConflictoException mesaLlenaParaElMesero(int maximo) {
+        return new ConflictoException("MESA_LLENA", "La mesa ya tiene " + maximo + " personas.");
     }
 
     public static ConflictoException muchosPorConfirmar(int maximo) {
@@ -41,7 +48,7 @@ public class ConflictoException extends RuntimeException {
     /** Quien ya está cubierto por un pago no puede pedir más: su parte no se puede cobrar dos veces. */
     public static ConflictoException partePagada() {
         return new ConflictoException("PARTE_PAGADA",
-                "Tu parte ya está paga. Para pedir algo más, habla con el mesero.");
+                "Ya pagaste tu parte. Para pedir algo más, llama al mesero.");
     }
 
     public static ConflictoException pedidoPagado() {
@@ -69,6 +76,31 @@ public class ConflictoException extends RuntimeException {
     public static ConflictoException carritoLleno(int maximo) {
         return new ConflictoException("CARRITO_LLENO",
                 "Tu carrito ya tiene " + maximo + " productos distintos. Pide estos primero.");
+    }
+
+    // Modo mesero: los mensajes son para el mesero, no para la persona de la mesa.
+
+    public static ConflictoException mesaOcupada(int numero) {
+        return new ConflictoException("MESA_OCUPADA", "La mesa " + numero + " ya está abierta.");
+    }
+
+    public static ConflictoException sinConfirmarParaPedir(String nombre) {
+        return new ConflictoException("SIN_CONFIRMAR", "Confirma a " + nombre + " para pedir por ella.");
+    }
+
+    public static ConflictoException partePagadaDe(String nombre) {
+        return new ConflictoException("PARTE_PAGADA",
+                "La parte de " + nombre + " ya tiene un pago. Lo nuevo va a una parte aparte: revisa el pedido y envíalo otra vez.");
+    }
+
+    public static ConflictoException cuentaPedidaEnLaMesa() {
+        return new ConflictoException("CUENTA_PEDIDA", "La cuenta de esta mesa ya se pidió. Reábrela para pedir más.");
+    }
+
+    public static ConflictoException agotados(List<String> nombres) {
+        return new ConflictoException("PRODUCTO_NO_DISPONIBLE", nombres.size() == 1
+                ? "Se agotó: " + nombres.get(0) + ". Quítalo para poder pedir."
+                : "Se agotaron: " + String.join(", ", nombres) + ". Quítalos para poder pedir.");
     }
 
     public static ConflictoException productoNoDisponible() {

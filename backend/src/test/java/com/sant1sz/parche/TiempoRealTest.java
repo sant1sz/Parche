@@ -306,6 +306,39 @@ class TiempoRealTest {
         }
 
         @Test
+        @DisplayName("el mesero agrega a alguien sin celular y pide por ella: avisa a la mesa y al personal, y la cocina recibe el pedido")
+        void modoMesero() throws Exception {
+            String cookieMesero = ingresar(UsuariosDemo.CORREO_MESERO);
+            String ana = unirse(MESA_1, "Ana");
+            long sesion = sesionDe(MESA_1);
+            ClienteSse anaEnVivo = conectado("/api/comensal/eventos", ana);
+            ClienteSse otraMesa = conectado("/api/comensal/eventos", unirse(MESA_2, "Caro"));
+            ClienteSse mesero = conectado("/api/personal/eventos", cookieMesero);
+            ClienteSse cocina = conectado("/api/cocina/eventos", ingresar(UsuariosDemo.CORREO_COCINA));
+            OtroNegocio otro = otroNegocio();
+            ClienteSse meseroAjeno = conectado("/api/personal/eventos", ingresar(otro.correoMesero()));
+            ClienteSse cocinaAjena = conectado("/api/cocina/eventos", ingresar(otro.correoCocina()));
+            vaciar(anaEnVivo, otraMesa, mesero, cocina, meseroAjeno, cocinaAjena);
+
+            assertThat(post("/api/personal/sesiones/%d/comensales".formatted(sesion), cookieMesero, "{\"nombre\": \"Doña Marta\"}"))
+                    .isEqualTo(200);
+            anaEnVivo.esperar(TiempoRealService.EVENTO_MESA, PRONTO);
+            mesero.esperar(TiempoRealService.EVENTO_MESAS, PRONTO);
+            cocina.sinEvento(TiempoRealService.EVENTO_PEDIDOS, Duration.ZERO);
+
+            long marta = jdbc.queryForObject("select id from comensal where nombre = 'Doña Marta'", Long.class);
+            assertThat(post("/api/personal/sesiones/%d/comensales/%d/pedidos".formatted(sesion, marta), cookieMesero,
+                    "{\"items\": [{\"idProducto\": %d, \"cantidad\": 1}]}".formatted(producto("Tinto")))).isEqualTo(200);
+            cocina.esperar(TiempoRealService.EVENTO_PEDIDOS, PRONTO);
+            anaEnVivo.esperar(TiempoRealService.EVENTO_MESA, PRONTO);
+            mesero.esperar(TiempoRealService.EVENTO_MESAS, PRONTO);
+
+            otraMesa.sinEvento(TiempoRealService.EVENTO_MESA, UN_RATO);
+            meseroAjeno.sinEvento(TiempoRealService.EVENTO_MESAS, Duration.ZERO);
+            cocinaAjena.sinEvento(TiempoRealService.EVENTO_PEDIDOS, Duration.ZERO);
+        }
+
+        @Test
         @DisplayName("una operación que falla no avisa nada")
         void sinAvisoSiFalla() throws Exception {
             String ana = unirse(MESA_1, "Ana");

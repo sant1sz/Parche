@@ -38,6 +38,8 @@ export type PedidoEnviado = {
   creadoEn: string;
   items: ItemMesa[];
   total: number;
+  /** El nombre del mesero que lo pidió por la persona; null si lo pidió ella. */
+  pedidoPor: string | null;
 };
 
 export type PersonaMesa = {
@@ -47,6 +49,8 @@ export type PersonaMesa = {
   confirmado: boolean;
   /** El mesero la quitó de la mesa. Aparece solo si pidió algo que no se canceló: eso se cobra. */
   retirado: boolean;
+  /** La agregó el mesero: no tiene celular en Parche. */
+  sinCelular: boolean;
   carrito: ItemMesa[];
   pedidos: PedidoEnviado[];
   totalCarrito: number;

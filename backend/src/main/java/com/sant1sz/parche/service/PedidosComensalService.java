@@ -18,6 +18,7 @@ import com.sant1sz.parche.model.ItemPedido;
 import com.sant1sz.parche.model.Pedido;
 import com.sant1sz.parche.model.Producto;
 import com.sant1sz.parche.model.SesionMesa;
+import com.sant1sz.parche.model.Usuario;
 import com.sant1sz.parche.repository.CategoriaRepository;
 import com.sant1sz.parche.repository.ComensalRepository;
 import com.sant1sz.parche.repository.ItemPedidoRepository;
@@ -27,11 +28,13 @@ import com.sant1sz.parche.repository.PagoRepository;
 import com.sant1sz.parche.repository.PedidoRepository;
 import com.sant1sz.parche.repository.ProductoRepository;
 import com.sant1sz.parche.repository.SesionMesaRepository;
+import com.sant1sz.parche.repository.UsuarioRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
@@ -63,6 +66,7 @@ public class PedidosComensalService {
     private final PagoComensalRepository pagosComensal;
     private final PagoRepository pagos;
     private final LlamadoService llamados;
+    private final UsuarioRepository usuarios;
     private final ApplicationEventPublisher avisos;
     private final Clock reloj;
 
@@ -77,6 +81,7 @@ public class PedidosComensalService {
             PagoComensalRepository pagosComensal,
             PagoRepository pagos,
             LlamadoService llamados,
+            UsuarioRepository usuarios,
             ApplicationEventPublisher avisos,
             Clock reloj) {
         this.categorias = categorias;
@@ -89,6 +94,7 @@ public class PedidosComensalService {
         this.pagosComensal = pagosComensal;
         this.pagos = pagos;
         this.llamados = llamados;
+        this.usuarios = usuarios;
         this.avisos = avisos;
         this.reloj = reloj;
     }
@@ -107,8 +113,14 @@ public class PedidosComensalService {
     /** Categorías activas con todos sus productos, agotados incluidos. Las categorías vacías no aparecen. */
     @Transactional(readOnly = true)
     public MenuComensalResponse menu(ComensalActual actual) {
+        return menu(actual.idNegocio());
+    }
+
+    /** El mismo menú, para el mesero que pide por alguien (MeseroService). */
+    @Transactional(readOnly = true)
+    public MenuComensalResponse menu(Long idNegocio) {
         Map<Long, List<MenuComensalResponse.Producto>> porCategoria = productos
-                .findByIdNegocioOrderByOrdenAscIdAsc(actual.idNegocio()).stream()
+                .findByIdNegocioOrderByOrdenAscIdAsc(idNegocio).stream()
                 .collect(Collectors.groupingBy(
                         Producto::getIdCategoria,
                         Collectors.mapping(
@@ -116,7 +128,7 @@ public class PedidosComensalService {
                                         p.getId(), p.getNombre(), p.getDescripcion(), p.getPrecio(), p.isDisponible()),
                                 Collectors.toList())));
         List<MenuComensalResponse.Categoria> resultado = categorias
-                .findByIdNegocioAndActivaTrueOrderByOrdenAscIdAsc(actual.idNegocio()).stream()
+                .findByIdNegocioAndActivaTrueOrderByOrdenAscIdAsc(idNegocio).stream()
                 .filter(c -> porCategoria.containsKey(c.getId()))
                 .map((Categoria c) -> new MenuComensalResponse.Categoria(c.getId(), c.getNombre(), porCategoria.get(c.getId())))
                 .toList();
@@ -264,8 +276,13 @@ public class PedidosComensalService {
         Map<Long, List<ItemPedido>> itemsPorPedido = todos.stream()
                 .filter(i -> !i.enCarrito())
                 .collect(Collectors.groupingBy(ItemPedido::getIdPedido));
-        Map<Long, List<Pedido>> pedidosPorComensal = pedidos.findByIdSesionOrderByCreadoEnAscIdAsc(sesion.getId()).stream()
-                .collect(Collectors.groupingBy(Pedido::getIdComensal));
+        List<Pedido> deLaSesion = pedidos.findByIdSesionOrderByCreadoEnAscIdAsc(sesion.getId());
+        Map<Long, List<Pedido>> pedidosPorComensal = deLaSesion.stream().collect(Collectors.groupingBy(Pedido::getIdComensal));
+        // "Lo pidió Andrés": los meseros que pidieron por alguien de la mesa. Solo el primer nombre: la mesa
+        // no necesita el nombre completo de quien la atiende.
+        Set<Long> idsMeseros = deLaSesion.stream().map(Pedido::getPedidoPor).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, String> meseros = idsMeseros.isEmpty() ? Map.of() : usuarios.findAllById(idsMeseros).stream()
+                .collect(Collectors.toMap(Usuario::getId, u -> primerNombre(u.getNombre())));
         // Quien ya no está en la mesa sigue apareciendo si pidió algo que no se canceló: se cocina y se cobra.
         List<Comensal> enLaMesa = comensales.findByIdSesionOrderByOrdenAsc(sesion.getId()).stream()
                 .filter(c -> !c.retirado() || pedidosPorComensal.getOrDefault(c.getId(), List.of()).stream()
@@ -284,7 +301,8 @@ public class PedidosComensalService {
                                 .toList();
                         return new MesaComensalResponse.PedidoEnviado(
                                 p.getId(), p.getEstado(), !visibleParaLaCocina(p, c) && p.getEstado() != EstadoPedido.CANCELADO,
-                                p.getCreadoEn(), lineas, suma(lineas));
+                                p.getCreadoEn(), lineas, suma(lineas),
+                                p.getPedidoPor() == null ? null : meseros.getOrDefault(p.getPedidoPor(), "el mesero"));
                     })
                     .toList();
             long totalPedido = enviados.stream()
@@ -292,7 +310,7 @@ public class PedidosComensalService {
                     .mapToLong(MesaComensalResponse.PedidoEnviado::total)
                     .sum();
             return new MesaComensalResponse.Persona(
-                    c.getId(), c.getNombre(), c.getOrden(), c.confirmado(), c.retirado(), carrito, enviados, suma(carrito),
+                    c.getId(), c.getNombre(), c.getOrden(), c.confirmado(), c.retirado(), c.sinCelular(), carrito, enviados, suma(carrito),
                     totalPedido);
         }).toList();
 
@@ -404,5 +422,10 @@ public class PedidosComensalService {
             throw new DatoInvalidoException("nota", "La nota puede tener hasta " + LONGITUD_MAXIMA_NOTA + " caracteres.");
         }
         return limpia;
+    }
+
+    /** "Andrés Felipe Gómez" → "Andrés". */
+    static String primerNombre(String nombre) {
+        return nombre.strip().split("\\s+")[0];
     }
 }

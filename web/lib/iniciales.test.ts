@@ -25,3 +25,12 @@ test("nombres comunes", () => {
   assert.equal(iniciales("  Beto   Pérez "), "BP");
   assert.equal(iniciales(""), "?");
 });
+
+test("los signos no son iniciales: la parte aparte lleva su número", () => {
+  assert.equal(iniciales("Ana (2)"), "A2");
+  assert.equal(iniciales("Doña Marta (3)"), "DM");
+  assert.equal(iniciales("¡Beto!"), "B");
+  assert.equal(iniciales("Beto -"), "B");
+  assert.equal(iniciales("(2)"), "2");
+  assert.equal(iniciales("—"), "?");
+});

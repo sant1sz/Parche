@@ -224,7 +224,7 @@ public class MesasPersonalService {
      * quitar y entrar no se pisan entre sí. Se vuelve a leer la sesión después de bloquear, para no
      * trabajar sobre una copia de antes del bloqueo.
      */
-    private SesionMesa sesionBloqueada(UsuarioAutenticado usuario, Long idSesion) {
+    SesionMesa sesionBloqueada(UsuarioAutenticado usuario, Long idSesion) {
         SesionMesa sesion = sesiones.findByIdAndIdNegocio(idSesion, usuario.idNegocio())
                 .orElseThrow(() -> new RecursoNoEncontradoException(SESION_NO_ENCONTRADA));
         mesas.bloquear(sesion.getIdMesa());
@@ -321,7 +321,7 @@ public class MesasPersonalService {
                         .map(c -> {
                             Totales t = totales.getOrDefault(c.getId(), Totales.CERO);
                             return new MesaPersonalResponse.Comensal(
-                                    c.getId(), c.getNombre(), c.getOrden(), c.confirmado(), t.pedido(), t.carrito());
+                                    c.getId(), c.getNombre(), c.getOrden(), c.confirmado(), t.pedido(), t.carrito(), c.sinCelular());
                         })
                         .toList(),
                 enCocina,

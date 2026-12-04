@@ -92,6 +92,8 @@ export type ComensalMesa = {
   confirmado: boolean;
   totalPedido: number;
   totalCarrito: number;
+  /** La agregó el mesero: no tiene celular en Parche y el mesero pide por ella. */
+  sinCelular: boolean;
 };
 
 // Cliente

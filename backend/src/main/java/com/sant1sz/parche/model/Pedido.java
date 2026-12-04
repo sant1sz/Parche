@@ -9,6 +9,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.Objects;
 
 /** Un envío a la cocina de un comensal. Sus ítems son los que tienen este pedido. */
 @Entity
@@ -47,6 +48,10 @@ public class Pedido {
     @Column(name = "cancelado_en")
     private Instant canceladoEn;
 
+    /** El mesero que pidió por la persona (V7). Nulo si lo pidió ella desde su celular. */
+    @Column(name = "pedido_por")
+    private Long pedidoPor;
+
     /** Cuándo la cocina tocó "Entendido" en la cancelación (V4). */
     @Column(name = "cancelacion_vista_en")
     private Instant cancelacionVistaEn;
@@ -63,6 +68,17 @@ public class Pedido {
         this.idSesion = idSesion;
         this.idComensal = idComensal;
         this.creadoEn = ahora;
+    }
+
+    /** Un pedido que hace el mesero por la persona: "Lo pidió Andrés" en su celular. */
+    public static Pedido delMesero(Long idNegocio, Long idSesion, Long idComensal, Long idUsuario, Instant ahora) {
+        Pedido pedido = new Pedido(idNegocio, idSesion, idComensal, ahora);
+        pedido.pedidoPor = Objects.requireNonNull(idUsuario, "Falta quién pide.");
+        return pedido;
+    }
+
+    public Long getPedidoPor() {
+        return pedidoPor;
     }
 
     /**

@@ -98,15 +98,7 @@ public class MesaService {
                 .orElseThrow(() -> new RecursoNoEncontradoException(MESA_NO_ENCONTRADA));
         mesas.bloquear(mesa.getId());
 
-        SesionMesa sesion = sesiones.findFirstByIdMesaAndEstadoNot(mesa.getId(), EstadoSesion.CERRADA).orElse(null);
-        if (sesion != null && abandonada(sesion, ahora)) {
-            sesion.cerrarPorInactividad(ahora);
-            llamados.descartarDeSesion(sesion.getId(), ahora);
-            avisos.publishEvent(new AvisoTiempoReal.MesaTerminada(sesion.getIdNegocio(), sesion.getId()));
-            // Antes de abrir la nueva: la base admite una sola sesión sin cerrar por mesa.
-            sesiones.flush();
-            sesion = null;
-        }
+        SesionMesa sesion = sesionVigenteBloqueada(mesa.getId(), ahora);
         if (sesion == null) {
             sesion = sesiones.saveAndFlush(new SesionMesa(mesa.getNegocio().getId(), mesa.getId(), ahora));
         }
@@ -229,6 +221,24 @@ public class MesaService {
                         .toList());
     }
 
+    /**
+     * Con la fila de la mesa ya bloqueada: su sesión vigente, o null si no tiene. Si la que tenía estaba
+     * abandonada, la cierra por inactividad (sus conexiones se cortan y sus llamados se descartan), para
+     * que se pueda abrir otra. Lo usan el escaneo y "Abrir mesa" del mesero.
+     */
+    SesionMesa sesionVigenteBloqueada(Long idMesa, Instant ahora) {
+        SesionMesa sesion = sesiones.findFirstByIdMesaAndEstadoNot(idMesa, EstadoSesion.CERRADA).orElse(null);
+        if (sesion != null && abandonada(sesion, ahora)) {
+            sesion.cerrarPorInactividad(ahora);
+            llamados.descartarDeSesion(sesion.getId(), ahora);
+            avisos.publishEvent(new AvisoTiempoReal.MesaTerminada(sesion.getIdNegocio(), sesion.getId()));
+            // Antes de abrir la nueva: la base admite una sola sesión sin cerrar por mesa.
+            sesiones.flush();
+            return null;
+        }
+        return sesion;
+    }
+
     /** La sesión no cerrada de la mesa, si no está abandonada. No cambia datos. */
     private Optional<SesionMesa> sesionVigente(Long idMesa, Instant ahora) {
         return sesiones.findFirstByIdMesaAndEstadoNot(idMesa, EstadoSesion.CERRADA)
@@ -239,16 +249,24 @@ public class MesaService {
         return inactividad.abandonada(sesion, ahora);
     }
 
-    /** Sin espacios de sobra; los espacios internos repetidos quedan en uno. */
+    /** Sin espacios de sobra; los espacios internos repetidos quedan en uno. Los errores le hablan al comensal. */
     static String limpiarNombre(String nombre) {
+        return limpiarNombre(nombre, "Escribe tu nombre.", "Tu nombre puede tener hasta ");
+    }
+
+    /** Igual, para el nombre de otra persona que escribe el mesero ("Agregar persona"). */
+    static String limpiarNombreDeOtro(String nombre) {
+        return limpiarNombre(nombre, "Escribe el nombre.", "El nombre puede tener hasta ");
+    }
+
+    private static String limpiarNombre(String nombre, String siVacio, String siLargo) {
         String limpio = nombre == null ? "" : nombre.strip().replaceAll("\\s+", " ");
         if (limpio.isEmpty()) {
-            throw new DatoInvalidoException("nombre", "Escribe tu nombre.");
+            throw new DatoInvalidoException("nombre", siVacio);
         }
         // El límite se mide ya limpio: "Ana" con espacios alrededor es un nombre válido.
         if (limpio.length() > Comensal.LONGITUD_MAXIMA_NOMBRE) {
-            throw new DatoInvalidoException(
-                    "nombre", "Tu nombre puede tener hasta " + Comensal.LONGITUD_MAXIMA_NOMBRE + " caracteres.");
+            throw new DatoInvalidoException("nombre", siLargo + Comensal.LONGITUD_MAXIMA_NOMBRE + " caracteres.");
         }
         return conMayusculaInicial(limpio);
     }

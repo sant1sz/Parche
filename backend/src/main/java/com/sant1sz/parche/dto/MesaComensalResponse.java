@@ -40,6 +40,7 @@ public record MesaComensalResponse(
      * @param carrito       lo que está eligiendo; los precios son los vigentes del menú
      * @param totalCarrito  suma del carrito
      * @param totalPedido   lo que ya pidió (sin cancelados)
+     * @param sinCelular    la agregó el mesero: no tiene celular en Parche
      */
     public record Persona(
             Long id,
@@ -47,6 +48,7 @@ public record MesaComensalResponse(
             int orden,
             boolean confirmado,
             boolean retirado,
+            boolean sinCelular,
             List<Item> carrito,
             List<PedidoEnviado> pedidos,
             long totalCarrito,
@@ -54,9 +56,11 @@ public record MesaComensalResponse(
     }
 
     /**
-     * @param enEspera la cocina todavía no lo ve: espera a que el mesero confirme a quien lo pidió
+     * @param enEspera  la cocina todavía no lo ve: espera a que el mesero confirme a quien lo pidió
+     * @param pedidoPor el nombre del mesero que lo pidió por la persona; null si lo pidió ella
      */
-    public record PedidoEnviado(Long id, EstadoPedido estado, boolean enEspera, Instant creadoEn, List<Item> items, long total) {
+    public record PedidoEnviado(
+            Long id, EstadoPedido estado, boolean enEspera, Instant creadoEn, List<Item> items, long total, String pedidoPor) {
     }
 
     /** @param disponible solo cuenta en el carrito: si el producto se agotó después de elegirlo */

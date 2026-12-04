@@ -15,6 +15,9 @@ import java.util.Objects;
  *
  * <p>Nace sin confirmar: sus pedidos no llegan a la cocina hasta que un mesero confirma que está en
  * la mesa. El mesero también puede retirarlo; desde ese momento su token deja de valer.
+ *
+ * <p>El mesero también puede agregar a alguien sin celular ({@link #agregadaPorMesero}): no tiene
+ * token, nace confirmada y el mesero pide por ella (V7).
  */
 @Entity
 @Table(name = "comensal")
@@ -38,8 +41,12 @@ public class Comensal {
     @Column(nullable = false)
     private short orden;
 
-    @Column(name = "token_hash", nullable = false, length = 64, unique = true)
+    /** Nulo si la agregó el mesero: no tiene un navegador que guarde un token. */
+    @Column(name = "token_hash", length = 64, unique = true)
     private String tokenHash;
+
+    @Column(name = "agregado_por")
+    private Long agregadoPor;
 
     @Column(name = "creado_en", nullable = false)
     private Instant creadoEn;
@@ -66,6 +73,19 @@ public class Comensal {
         this.orden = orden;
         this.tokenHash = tokenHash;
         this.creadoEn = ahora;
+    }
+
+    /** Alguien sin celular que el mesero agrega con su nombre: ya la vio en la mesa, así que nace confirmada. */
+    public static Comensal agregadaPorMesero(Long idNegocio, Long idSesion, String nombre, short orden, Long idUsuario, Instant ahora) {
+        Comensal comensal = new Comensal();
+        comensal.idNegocio = idNegocio;
+        comensal.idSesion = idSesion;
+        comensal.nombre = nombre;
+        comensal.orden = orden;
+        comensal.creadoEn = ahora;
+        comensal.agregadoPor = Objects.requireNonNull(idUsuario, "Falta quién la agrega.");
+        comensal.confirmar(idUsuario, ahora);
+        return comensal;
     }
 
     /** Un mesero confirma que la persona está en la mesa. Confirmar dos veces no cambia nada. */
@@ -95,6 +115,15 @@ public class Comensal {
 
     public boolean retirado() {
         return retiradoEn != null;
+    }
+
+    /** La agregó el mesero: no tiene celular en Parche (no llama ni paga desde su celular). */
+    public boolean sinCelular() {
+        return agregadoPor != null;
+    }
+
+    public Long getAgregadoPor() {
+        return agregadoPor;
     }
 
     public Long getId() {

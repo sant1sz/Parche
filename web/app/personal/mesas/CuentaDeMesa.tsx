@@ -44,7 +44,8 @@ export function CuentaDeMesa({
         <h3 id={`cuenta-${mesa.idSesion}`} className="text-heading">
           Cuenta
         </h3>
-        <span className="text-label">{cuenta.pagada ? "Pagada" : `Falta ${formatearPesos(cuenta.pendiente + cuenta.porConfirmar)}`}</span>
+        {/* "Pagada" ya va junto al número de la mesa: aquí solo lo que falta. */}
+        {!cuenta.pagada && <span className="text-label">Falta {formatearPesos(cuenta.pendiente + cuenta.porConfirmar)}</span>}
       </div>
       {/* Consumo y propinas por separado: la propina no es parte de la cuenta de la mesa. */}
       <p className="text-small text-ink-muted">
