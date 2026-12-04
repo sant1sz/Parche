@@ -35,6 +35,9 @@ class SesionMesaTest extends IntegracionTest {
     @Autowired
     private EntityManager em;
 
+    @Autowired
+    private MesaService mesaService;
+
     /** Tokens fijos de Café La Ceiba (db/demo/R__demo_cafe_la_ceiba.sql). */
     static final String MESA_1 = "hGo0Aj_ObuejR_d4UPJumA";
     static final String MESA_2 = "UNpYxN9KkvxDlc7z9edxJA";
@@ -280,6 +283,61 @@ class SesionMesaTest extends IntegracionTest {
         }
 
         @Test
+        @DisplayName("con algo pendiente nunca se cierra sola: a las 4 horas la persona sigue, el mesero la ve y el escaneo cae en la misma sesión")
+        void conPendientesNoSeCierra() throws Exception {
+            MvcResult ana = unirse(MESA_1, "Ana").andReturn();
+            long sesion = idSesion(ana);
+            Cookie mesero = sesionDemo(UsuariosDemo.CORREO_MESERO);
+            pedirConfirmacion(mesero, sesion, idYo(ana)).andExpect(status().isOk());
+            // Un pedido sin entregar y sin pagar: lo de la persona del portátil que pidió y se quedó trabajando.
+            pedirUnTinto(cookieDe(ana));
+
+            reloj.avanzar(Duration.ofHours(4));
+
+            // Sus peticiones siguen valiendo, y el latido no le corta la conexión.
+            mockMvc.perform(get("/api/comensal/yo").with(con(cookieDe(ana)))).andExpect(status().isOk());
+            assertThat(mesaService.lugaresVigentes(List.of(idYo(ana)))).containsExactly(idYo(ana));
+            // El mesero la ve, marcada para revisar, y puede trabajar en ella.
+            mockMvc.perform(get("/api/personal/mesas").with(con(mesero)))
+                    .andExpect(jsonPath("$[?(@.idSesion == %d)].revisar".formatted(sesion)).value(org.hamcrest.Matchers.contains(true)));
+            // Quien escanea entra a la misma sesión: el consumo sin pagar no queda en una sesión que nadie ve.
+            MvcResult beto = unirse(MESA_1, "Beto").andExpect(status().isOk()).andReturn();
+            assertThat(idSesion(beto)).isEqualTo(sesion);
+            pedirConfirmacion(mesero, sesion, idYo(beto)).andExpect(status().isOk());
+            assertThat(jdbc.queryForObject("select estado from sesion_mesa where id = ?", String.class, sesion)).isEqualTo("ABIERTA");
+        }
+
+        @Test
+        @DisplayName("sin pendientes (entregado y pagado), a las 3 horas se cierra sola como siempre")
+        void sinPendientesSeCierra() throws Exception {
+            MvcResult ana = unirse(MESA_1, "Ana").andReturn();
+            long sesion = idSesion(ana);
+            Cookie mesero = sesionDemo(UsuariosDemo.CORREO_MESERO);
+            pedirConfirmacion(mesero, sesion, idYo(ana)).andExpect(status().isOk());
+            long pedido = pedirUnTinto(cookieDe(ana));
+            Cookie cocina = sesionDemo(UsuariosDemo.CORREO_COCINA);
+            mockMvc.perform(post("/api/cocina/pedidos/{id}/listo", pedido).with(con(cocina))).andExpect(status().isOk());
+            mockMvc.perform(post("/api/personal/pedidos/{id}/entregado", pedido).with(con(mesero))).andExpect(status().isOk());
+            mockMvc.perform(post("/api/personal/sesiones/{id}/pagos", sesion).with(con(mesero))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"comensales\": [%d], \"montoVisto\": %d, \"propina\": 0, \"metodo\": \"EFECTIVO\"}"
+                                    .formatted(idYo(ana), precioDelTinto())))
+                    .andExpect(status().isOk());
+
+            reloj.avanzar(Duration.ofHours(3));
+
+            mockMvc.perform(get("/api/comensal/yo").with(con(cookieDe(ana))))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.codigo").value("MESA_INACTIVA"));
+            assertThat(mesaService.lugaresVigentes(List.of(idYo(ana)))).isEmpty();
+            mockMvc.perform(get("/api/personal/mesas").with(con(mesero)))
+                    .andExpect(jsonPath("$[?(@.idSesion == %d)]".formatted(sesion)).isEmpty());
+            assertThat(idSesion(unirse(MESA_1, "Siguiente grupo").andReturn())).isNotEqualTo(sesion);
+            assertThat(jdbc.queryForObject("select motivo_cierre from sesion_mesa where id = ?", String.class, sesion))
+                    .isEqualTo("INACTIVIDAD");
+        }
+
+        @Test
         @DisplayName("el mesero no ve las sesiones abandonadas, y no puede confirmar en ellas")
         void meseroNoVeAbandonadas() throws Exception {
             MvcResult ana = unirse(MESA_2, "Ana").andReturn();
@@ -462,6 +520,24 @@ class SesionMesaTest extends IntegracionTest {
 
     private ResultActions pedirCierre(Cookie personal, long sesion) throws Exception {
         return mockMvc.perform(post("/api/personal/sesiones/{id}/cerrar", sesion).with(con(personal)));
+    }
+
+    /** Agrega un tinto al carrito y lo pide; devuelve el id del pedido. */
+    private long pedirUnTinto(Cookie comensal) throws Exception {
+        mockMvc.perform(post("/api/comensal/carrito").with(con(comensal))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"idProducto\": %d, \"cantidad\": 1}".formatted(idDelTinto())))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/comensal/pedidos").with(con(comensal))).andExpect(status().isOk());
+        return jdbc.queryForObject("select max(id) from pedido where id_negocio = ?", Long.class, idCafeLaCeiba());
+    }
+
+    private long idDelTinto() {
+        return jdbc.queryForObject("select id from producto where nombre = 'Tinto' and id_negocio = ?", Long.class, idCafeLaCeiba());
+    }
+
+    private long precioDelTinto() {
+        return jdbc.queryForObject("select precio from producto where id = ?", Long.class, idDelTinto());
     }
 
     private static Cookie cookieDe(MvcResult ingreso) {

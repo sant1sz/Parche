@@ -37,6 +37,7 @@ import jakarta.persistence.EntityNotFoundException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -387,15 +388,39 @@ public class CuentaService {
      */
     @Transactional(readOnly = true)
     public void revisarCierre(Long idSesion) {
-        Estado e = estado(idSesion);
+        Pendientes p = pendientes(estado(idSesion));
+        if (p.hay()) {
+            throw new CierreConPendientesException(p.sinPagar(), p.porConfirmar(), p.sinEntregar());
+        }
+    }
+
+    /**
+     * De estas sesiones, las que tienen algo pendiente para cerrar, con el mismo criterio de
+     * {@link #revisarCierre}: consumo sin pagar, pagos por confirmar o pedidos sin entregar. Una sesión
+     * así no se cierra sola por inactividad (ver {@link InactividadService}).
+     */
+    @Transactional(readOnly = true)
+    public Set<Long> conPendientes(Collection<Long> idsSesion) {
+        return estados(List.copyOf(idsSesion)).entrySet().stream()
+                .filter(entrada -> pendientes(entrada.getValue()).hay())
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toSet());
+    }
+
+    private record Pendientes(List<CierreConPendientesException.SinPagar> sinPagar, int porConfirmar, int sinEntregar) {
+
+        boolean hay() {
+            return !sinPagar.isEmpty() || porConfirmar > 0 || sinEntregar > 0;
+        }
+    }
+
+    private static Pendientes pendientes(Estado e) {
         List<CierreConPendientesException.SinPagar> sinPagar = e.conParte().stream()
                 .filter(c -> e.consumoDe(c.getId()) > 0 && !e.cobertura().containsKey(c.getId()))
                 .map(c -> new CierreConPendientesException.SinPagar(c.getNombre(), e.consumoDe(c.getId())))
                 .toList();
         int porConfirmar = (int) e.pagos().stream().filter(p -> p.getEstado() == EstadoPago.AVISADO).count();
-        if (!sinPagar.isEmpty() || porConfirmar > 0 || e.pedidosSinEntregar() > 0) {
-            throw new CierreConPendientesException(sinPagar, porConfirmar, e.pedidosSinEntregar());
-        }
+        return new Pendientes(sinPagar, porConfirmar, e.pedidosSinEntregar());
     }
 
     // ---------------------------------------------------------------------------------------------

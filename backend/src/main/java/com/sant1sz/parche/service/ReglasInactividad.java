@@ -5,9 +5,11 @@ import java.time.Duration;
 import java.time.Instant;
 
 /**
- * Cuándo una sesión de mesa se considera abandonada. "Actividad" es el último ingreso de un comensal
- * o el último cambio en un carrito o pedido de la sesión ({@code sesion_mesa.ultima_actividad_en}).
- * Se evalúa al escanear la mesa: por ahora no hay tareas programadas.
+ * Los tiempos sin actividad después de los cuales una sesión de mesa puede darse por abandonada.
+ * "Actividad" es lo que cambia algo en la mesa ({@code sesion_mesa.ultima_actividad_en}): pedir,
+ * pagar o llamar alguien confirmado, o que el mesero confirme o quite a alguien. Pasado el tiempo,
+ * la sesión solo queda abandonada si no tiene nada pendiente: eso lo decide {@link InactividadService}.
+ * No hay tareas programadas: se evalúa cuando alguien toca la mesa.
  */
 public final class ReglasInactividad {
 

@@ -50,6 +50,7 @@ public class MesasPersonalService {
     private final EntityManager em;
     private final CuentaService cuentas;
     private final LlamadoService llamados;
+    private final InactividadService inactividad;
     private final ApplicationEventPublisher avisos;
     private final Clock reloj;
 
@@ -62,6 +63,7 @@ public class MesasPersonalService {
             EntityManager em,
             CuentaService cuentas,
             LlamadoService llamados,
+            InactividadService inactividad,
             ApplicationEventPublisher avisos,
             Clock reloj) {
         this.sesiones = sesiones;
@@ -72,21 +74,22 @@ public class MesasPersonalService {
         this.em = em;
         this.cuentas = cuentas;
         this.llamados = llamados;
+        this.inactividad = inactividad;
         this.avisos = avisos;
         this.reloj = reloj;
     }
 
     /**
-     * Mesas con una sesión vigente, de la que se abrió primero a la última. Las abandonadas no
+     * Mesas con una sesión vigente, de la que se abrió primero a la última. Las abandonadas (ver
+     * {@link InactividadService}: una mesa con algo pendiente nunca lo está) no
      * aparecen: para sus comensales ya terminaron, y se cierran cuando alguien vuelve a escanear.
      */
     @Transactional(readOnly = true)
     public List<MesaPersonalResponse> listar(UsuarioAutenticado usuario) {
         Instant ahora = reloj.instant();
-        List<SesionMesa> activas = sesiones.findByIdNegocioAndEstadoNotOrderByAbiertaEnAsc(
-                usuario.idNegocio(), EstadoSesion.CERRADA).stream()
-                .filter(s -> !abandonada(s, ahora))
-                .toList();
+        List<SesionMesa> sinCerrar = sesiones.findByIdNegocioAndEstadoNotOrderByAbiertaEnAsc(usuario.idNegocio(), EstadoSesion.CERRADA);
+        Set<Long> abandonadas = inactividad.abandonadas(sinCerrar, ahora);
+        List<SesionMesa> activas = sinCerrar.stream().filter(s -> !abandonadas.contains(s.getId())).toList();
         if (activas.isEmpty()) {
             return List.of();
         }
@@ -226,15 +229,10 @@ public class MesasPersonalService {
                 .orElseThrow(() -> new RecursoNoEncontradoException(SESION_NO_ENCONTRADA));
         mesas.bloquear(sesion.getIdMesa());
         em.refresh(sesion);
-        if (!sesion.activa() || abandonada(sesion, reloj.instant())) {
+        if (!sesion.activa() || inactividad.abandonada(sesion, reloj.instant())) {
             throw ConflictoException.mesaCerrada();
         }
         return sesion;
-    }
-
-    private boolean abandonada(SesionMesa sesion, Instant ahora) {
-        boolean confirmada = comensales.existsByIdSesionAndConfirmadoEnIsNotNullAndRetiradoEnIsNull(sesion.getId());
-        return ReglasInactividad.abandonada(sesion, confirmada, ahora);
     }
 
     private MesaPersonalResponse respuesta(UsuarioAutenticado usuario, SesionMesa sesion) {
