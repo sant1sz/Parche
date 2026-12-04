@@ -53,6 +53,7 @@ public class MesaService {
     private final LlamadoService llamados;
     private final InactividadService inactividad;
     private final ApplicationEventPublisher avisos;
+    private final WifiService wifi;
     private final Clock reloj;
 
     public MesaService(
@@ -62,6 +63,7 @@ public class MesaService {
             LlamadoService llamados,
             InactividadService inactividad,
             ApplicationEventPublisher avisos,
+            WifiService wifi,
             Clock reloj) {
         this.mesas = mesas;
         this.sesiones = sesiones;
@@ -69,6 +71,7 @@ public class MesaService {
         this.llamados = llamados;
         this.inactividad = inactividad;
         this.avisos = avisos;
+        this.wifi = wifi;
         this.reloj = reloj;
     }
 
@@ -215,7 +218,8 @@ public class MesaService {
                 new SesionComensalResponse.Yo(yo.getId(), yo.getNombre(), yo.getOrden(), yo.confirmado()),
                 enLaMesa.stream()
                         .map(c -> new SesionComensalResponse.Persona(c.getId(), c.getNombre(), c.getOrden()))
-                        .toList());
+                        .toList(),
+                wifi.tieneWifi(actual.idNegocio()));
     }
 
     /**

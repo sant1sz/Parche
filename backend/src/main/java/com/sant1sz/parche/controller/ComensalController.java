@@ -9,6 +9,7 @@ import com.sant1sz.parche.dto.MenuComensalResponse;
 import com.sant1sz.parche.dto.MesaComensalResponse;
 import com.sant1sz.parche.dto.PagoRequest;
 import com.sant1sz.parche.dto.SesionComensalResponse;
+import com.sant1sz.parche.dto.WifiResponse;
 import com.sant1sz.parche.model.QrPago;
 import com.sant1sz.parche.service.CookiesComensal;
 import com.sant1sz.parche.service.CuentaService;
@@ -16,6 +17,7 @@ import com.sant1sz.parche.service.LlamadoService;
 import com.sant1sz.parche.service.MesaService;
 import com.sant1sz.parche.service.PedidosComensalService;
 import com.sant1sz.parche.service.TiempoRealService;
+import com.sant1sz.parche.service.WifiService;
 import jakarta.validation.Valid;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
@@ -42,6 +44,7 @@ public class ComensalController {
     private final TiempoRealService tiempoReal;
     private final CuentaService cuentas;
     private final LlamadoService llamados;
+    private final WifiService wifi;
 
     public ComensalController(
             MesaService mesaService,
@@ -49,13 +52,24 @@ public class ComensalController {
             CookiesComensal cookies,
             TiempoRealService tiempoReal,
             CuentaService cuentas,
-            LlamadoService llamados) {
+            LlamadoService llamados,
+            WifiService wifi) {
         this.mesaService = mesaService;
         this.pedidos = pedidos;
         this.cookies = cookies;
         this.tiempoReal = tiempoReal;
         this.cuentas = cuentas;
         this.llamados = llamados;
+        this.wifi = wifi;
+    }
+
+    /**
+     * "Compartir el Wi-Fi": la red, la clave y el código QR del negocio de su mesa. Solo para quien el
+     * mesero ya confirmó (409 SIN_CONFIRMAR si no); 404 si el negocio no tiene. Nunca en un caché.
+     */
+    @GetMapping("/wifi")
+    public ResponseEntity<WifiResponse> wifi(ComensalActual comensal) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(wifi.paraComensal(comensal));
     }
 
     /** Llama al mesero, con un motivo opcional. Con un llamado activo no crea otro. Responde la mesa. */

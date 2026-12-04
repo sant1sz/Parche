@@ -47,7 +47,29 @@ public class Negocio {
     @Column(name = "breb_titular", length = 120)
     private String brebTitular;
 
+    /** La red Wi-Fi para los clientes. {@code null} si el negocio no la configuró. */
+    @Column(name = "wifi_red", length = 32)
+    private String wifiRed;
+
+    /** La clave de esa red (de invitados, no del sistema). {@code null} si la red es abierta. */
+    @Column(name = "wifi_clave", length = 63)
+    private String wifiClave;
+
     protected Negocio() {
+    }
+
+    /** La red Wi-Fi para los clientes, ya validada (WifiService). Sin red, sin clave. */
+    public void cambiarWifi(String red, String clave) {
+        this.wifiRed = red;
+        this.wifiClave = red == null ? null : clave;
+    }
+
+    public String getWifiRed() {
+        return wifiRed;
+    }
+
+    public String getWifiClave() {
+        return wifiClave;
     }
 
     /** La llave de Bre-B y su titular. Vacíos quedan en null (el negocio no tiene). */
