@@ -179,7 +179,6 @@ public class ManejadorErrores extends ResponseEntityExceptionHandler {
         return validacion(ex, errores, headers, request);
     }
 
-    /** Cuerpos de petición con @Valid que no pasan la validación. */
     /** Un archivo de más de 1 MB (la imagen del QR de Bre-B). */
     @Override
     protected ResponseEntity<Object> handleMaxUploadSizeExceededException(
@@ -189,6 +188,7 @@ public class ManejadorErrores extends ResponseEntityExceptionHandler {
         return handleExceptionInternal(ex, cuerpo, headers, HttpStatus.PAYLOAD_TOO_LARGE, request);
     }
 
+    /** Cuerpos de petición con @Valid que no pasan la validación. */
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(
             MethodArgumentNotValidException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {

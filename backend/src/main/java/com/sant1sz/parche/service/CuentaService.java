@@ -249,6 +249,7 @@ public class CuentaService {
         mesas.bloquear(actual.idMesa());
         SesionMesa sesion = sesiones.findById(actual.idSesion()).filter(SesionMesa::activa)
                 .orElseThrow(ConflictoException::mesaCerrada);
+        exigirConfirmado(actual);
         if (sesion.getEstado() == EstadoSesion.ABIERTA) {
             sesion.pedirCuenta(reloj.instant());
             avisarCambio(sesion);
@@ -261,12 +262,20 @@ public class CuentaService {
         mesas.bloquear(actual.idMesa());
         SesionMesa sesion = sesiones.findById(actual.idSesion()).filter(SesionMesa::activa)
                 .orElseThrow(ConflictoException::mesaCerrada);
+        exigirConfirmado(actual);
         long monto = validarPartes(estado(sesion.getId()), solicitud);
         Pago pago = pagos.save(Pago.avisado(sesion.getIdNegocio(), sesion.getId(), actual.idComensal(), monto,
                 solicitud.propina(), solicitud.metodo(), reloj.instant()));
         cubrir(pago, solicitud.comensales());
         sesion.registrarActividad(reloj.instant());
         avisarCambio(sesion);
+    }
+
+    /** Quien entró a la mesa y el mesero no ha confirmado no pide la cuenta ni avisa pagos. */
+    private void exigirConfirmado(ComensalActual actual) {
+        if (!comensales.findById(actual.idComensal()).map(Comensal::confirmado).orElse(false)) {
+            throw ConflictoException.sinConfirmar();
+        }
     }
 
     /** La imagen del QR de Bre-B del negocio de la mesa. */
@@ -417,6 +426,9 @@ public class CuentaService {
      */
     private static long validarPartes(Estado e, PagoRequest solicitud) {
         Set<Long> pedidas = new LinkedHashSet<>(solicitud.comensales());
+        if (solicitud.comensales().size() != pedidas.size()) {
+            throw new DatoInvalidoException("comensales", "Cada persona va una sola vez.");
+        }
         long monto = 0;
         for (Long id : pedidas) {
             Comensal comensal = e.comensales().stream().filter(c -> c.getId().equals(id)).findFirst()
@@ -436,9 +448,6 @@ public class CuentaService {
         long tope = propinaMaxima(monto);
         if (solicitud.propina() > tope) {
             throw new DatoInvalidoException("propina", "La propina puede ser hasta " + pesos(tope) + ".");
-        }
-        if (solicitud.comensales().size() != pedidas.size()) {
-            throw new DatoInvalidoException("comensales", "Cada persona va una sola vez.");
         }
         return monto;
     }

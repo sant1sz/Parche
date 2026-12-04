@@ -163,7 +163,24 @@ class CuentaTest extends IntegracionTest {
             pedir(beto, calentado, 1);
             pagar(beto, 15_000, 0, "BREB", beto.id())
                     .andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("CUENTA_DESACTUALIZADA"));
-            pagar(beto, 0, 0, "BREB", ana.id(), ana.id()).andExpect(status().isConflict());
+            // La misma persona dos veces: el error dice eso, aunque el monto visto la cuente dos veces.
+            pagar(beto, 2 * CALENTADO, 0, "BREB", beto.id(), beto.id())
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errores[0].campo").value("comensales"));
+        }
+
+        @Test
+        @DisplayName("quien el mesero no ha confirmado no pide la cuenta ni avisa pagos")
+        void sinConfirmar() throws Exception {
+            Comensal ana = entrar("Ana");
+            confirmar(ana);
+            pedir(ana, tinto, 1);
+            Comensal foto = entrar("Foto");
+            pagar(foto, TINTO, 0, "BREB", ana.id())
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("SIN_CONFIRMAR"));
+            mockMvc.perform(post("/api/comensal/cuenta/pedir").with(con(foto.cookie())))
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("SIN_CONFIRMAR"));
+            cuenta(ana).andExpect(jsonPath("$.estado").value("ABIERTA")).andExpect(jsonPath("$.partes[0].cobertura").doesNotExist());
         }
 
         @Test

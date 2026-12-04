@@ -75,6 +75,12 @@ public class ConflictoException extends RuntimeException {
         return new ConflictoException("PRODUCTO_NO_DISPONIBLE", "Este producto ya no está disponible.");
     }
 
+    /** Con una foto del QR no se pide la cuenta ni se avisan pagos: primero el mesero confirma a la persona. */
+    public static ConflictoException sinConfirmar() {
+        return new ConflictoException("SIN_CONFIRMAR",
+                "Cuando el mesero te confirme en la mesa, podrás pedir la cuenta y pagar.");
+    }
+
     public static ConflictoException mesaCerrada() {
         return new ConflictoException("MESA_CERRADA", "La mesa ya está cerrada.");
     }
