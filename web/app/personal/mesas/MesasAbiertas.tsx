@@ -24,6 +24,7 @@ import {
 import { HojaWifi } from "@/components/HojaWifi";
 import { abrirMesa } from "@/lib/mesero";
 import { saldosPendientes, type SaldoPendiente } from "@/lib/saldos";
+import { mismosPendientes } from "@/lib/saldos-logica";
 import { wifiParaPersonal } from "@/lib/wifi";
 import { CuentaDeMesa } from "./CuentaDeMesa";
 import { HojaPendientesDeAntes, ListaDePendientes, dejaSaldo } from "./Pendientes";
@@ -83,6 +84,10 @@ export function MesasAbiertas() {
   const avisosConocidos = useRef<Map<number, string> | null>(null);
   // Modo mesero: "Abrir mesa", "Agregar persona", "Compartir el Wi-Fi" o "Pendientes de antes".
   const [hoja, setHoja] = useState<Hojas>(null);
+  // Sesiones donde el mesero ya dijo "Es el mismo grupo": confirmar ahí no vuelve a preguntar.
+  const revisadas = useRef(new Set<number>());
+  // "Es el mismo grupo: ir a la mesa": la tarjeta a la que hay que llevar la vista cuando esté en pantalla.
+  const [irA, setIrA] = useState<number | null>(null);
   // Después de "Es un grupo nuevo": qué se cerró, hasta que el mesero toque "Entendido".
   const [cerradaAntes, setCerradaAntes] = useState<{ numeroMesa: number; saldo: boolean; reescanear: boolean } | null>(null);
 
@@ -133,6 +138,16 @@ export function MesasAbiertas() {
   // Next guarda el estado de la vista al salir (por ejemplo, a "Pedir para…") y lo devuelve al volver: al
   // salir se cierra la hoja de "Abrir mesa" o de "Agregar persona", para no volver con ella abierta.
   useEffect(() => () => setHoja(null), []);
+
+  // "Es el mismo grupo: ir a la mesa": después del render con la lista al día, la vista baja hasta la
+  // tarjeta. Si no está (la mesa se cerró mientras tanto), se olvida.
+  useEffect(() => {
+    if (irA === null || estado.tipo !== "listo") return;
+    const tarjeta = document.getElementById(`mesa-${irA}`);
+    if (tarjeta) tarjeta.scrollIntoView({ block: "start" });
+    // Se olvida después de este render: con la tarjeta ya se bajó; sin ella, la mesa ya no está.
+    if (tarjeta || !estado.mesas.some((m) => m.idSesion === irA)) setIrA(null);
+  }, [irA, estado]);
 
   // Actualización periódica: cada 15 s sin conexión en vivo; con ella, cada minuto (para "hace X
   // min" y las mesas que se abandonan solas). Con la pestaña oculta, nada.
@@ -216,23 +231,37 @@ export function MesasAbiertas() {
     );
   };
 
-  /** "Es un grupo nuevo": cierra la sesión anterior (con lo pendiente: el saldo pasa a "Saldos pendientes"). */
-  async function cerrarLaAnterior(numeroMesa: number, pendientes: PendientesDeAntes, reescanear: boolean) {
-    await cerrarMesa(pendientes.idSesion, true);
-    quitar(pendientes.idSesion);
-    setCerradaAntes({ numeroMesa, saldo: dejaSaldo(pendientes), reescanear });
+  /**
+   * "Es un grupo nuevo": cierra la sesión anterior (con lo pendiente: el saldo pasa a "Saldos pendientes").
+   * Primero sin forzar: solo se cierra a la fuerza si lo pendiente es lo que el mesero vio en la hoja. Si
+   * cambió mientras la hoja estaba abierta, la hoja muestra lo de ahora y no cierra nada. Si la sesión ya
+   * estaba cerrada (un reintento después de que fallara lo siguiente), sigue como si la hubiera cerrado.
+   */
+  async function cerrarLaAnterior(numeroMesa: number, vistos: PendientesDeAntes, reescanear: boolean, actualizar: (p: PendientesDeAntes) => void) {
+    try {
+      await cerrarMesa(vistos.idSesion);
+    } catch (e) {
+      if (e instanceof ErrorApi && e.codigo === "CIERRE_CON_PENDIENTES") {
+        const ahora = { ...(e.datos as PendientesDeCierre), idSesion: vistos.idSesion };
+        if (!mismosPendientes(vistos, ahora)) {
+          actualizar(ahora);
+          throw new ErrorApi(409, "PENDIENTES_CAMBIARON", "La mesa cambió mientras la revisabas. Mira la lista otra vez.");
+        }
+        await cerrarMesa(vistos.idSesion, true);
+      } else if (!(e instanceof ErrorApi && e.codigo === "MESA_CERRADA")) {
+        throw e;
+      }
+    }
+    quitar(vistos.idSesion);
+    setCerradaAntes({ numeroMesa, saldo: dejaSaldo(vistos), reescanear });
   }
 
-  /** "Es el mismo grupo: ir a la mesa": la tarjeta de esa mesa, en la lista. */
-  async function irALaMesa(idSesion: number) {
-    setHoja(null);
-    let tarjeta = document.getElementById(`mesa-${idSesion}`);
-    if (!tarjeta) {
-      await cargar();
-      tarjeta = document.getElementById(`mesa-${idSesion}`);
-    }
-    tarjeta?.scrollIntoView({ block: "start" });
-  }
+  /** La hoja "Pendientes de antes" con lo pendiente de ahora (cambió mientras estaba abierta). */
+  const actualizarPendientes = (pendientes: PendientesDeAntes) =>
+    setHoja((h) => (h?.tipo === "pendientes" ? { ...h, pendientes } : h));
+
+  /** "Es el mismo grupo": confirmar ahí ya no pregunta otra vez, aunque la mesa siga marcada para revisar. */
+  const esElMismoGrupo = (idSesion: number) => revisadas.current.add(idSesion);
 
   if (estado.tipo === "cargando") {
     return (
@@ -340,6 +369,7 @@ export function MesasAbiertas() {
                 alCerrar={quitar}
                 alRecargar={cargar}
                 alAgregarPersona={() => setHoja({ tipo: "agregar", idSesion: mesa.idSesion })}
+                revisada={revisadas.current.has(mesa.idSesion)}
                 alPendientesDeAntes={(pendientes, ids, para) =>
                   setHoja({ tipo: "pendientes", numeroMesa: mesa.numeroMesa, pendientes, origen: { tipo: "confirmar", idSesion: mesa.idSesion, ids, para } })
                 }
@@ -383,13 +413,14 @@ export function MesasAbiertas() {
                 texto: "Es el mismo grupo: confirmar",
                 accion: async () => {
                   reemplazar(await confirmarComensales(origen.idSesion, origen.ids, true));
+                  esElMismoGrupo(origen.idSesion);
                   setHoja(null);
                 },
               }}
               nuevo={{
                 texto: "Es un grupo nuevo: cerrar la anterior",
                 accion: async () => {
-                  await cerrarLaAnterior(numeroMesa, pendientes, true);
+                  await cerrarLaAnterior(numeroMesa, pendientes, true, actualizarPendientes);
                   setHoja(null);
                   void cargar();
                 },
@@ -401,11 +432,20 @@ export function MesasAbiertas() {
               pendientes={pendientes}
               para="abrirla"
               alCerrar={() => setHoja(null)}
-              mismo={{ texto: "Es el mismo grupo: ir a la mesa", accion: () => irALaMesa(pendientes.idSesion) }}
+              mismo={{
+                texto: "Es el mismo grupo: ir a la mesa",
+                accion: async () => {
+                  esElMismoGrupo(pendientes.idSesion);
+                  // La tarjeta puede no estar todavía en la lista (otro la abrió hace poco): primero se recarga.
+                  if (!document.getElementById(`mesa-${pendientes.idSesion}`)) await cargar();
+                  setHoja(null);
+                  setIrA(pendientes.idSesion);
+                },
+              }}
               nuevo={{
                 texto: "Es un grupo nuevo: cerrar la anterior y abrirla",
                 accion: async () => {
-                  await cerrarLaAnterior(numeroMesa, pendientes, false);
+                  await cerrarLaAnterior(numeroMesa, pendientes, false, actualizarPendientes);
                   const nueva = await abrirMesa(origen.idMesa);
                   reemplazarOAgregar(nueva);
                   setHoja({ tipo: "agregar", idSesion: nueva.idSesion });
@@ -431,6 +471,7 @@ function TarjetaMesa({
   alCerrar,
   alRecargar,
   alAgregarPersona,
+  revisada,
   alPendientesDeAntes,
 }: {
   mesa: MesaPersonal;
@@ -438,6 +479,8 @@ function TarjetaMesa({
   alCerrar: (idSesion: number) => void;
   /** Abre "Agregar persona" (alguien sin celular). */
   alAgregarPersona: () => void;
+  /** El mesero ya dijo "Es el mismo grupo" en esta sesión: confirmar no vuelve a preguntar. */
+  revisada: boolean;
   /** Al confirmar, la mesa tenía pendientes de antes (409): abre la hoja para decidir. */
   alPendientesDeAntes: (pendientes: PendientesDeAntes, ids: number[], para: string) => void;
   /** Vuelve a traer las mesas: por ejemplo, si el monto que se veía ya cambió. */
@@ -735,7 +778,7 @@ function TarjetaMesa({
               hacer(async () => {
                 const ids = pendientes.map((c) => c.id);
                 try {
-                  alCambiar(await confirmarComensales(mesa.idSesion, ids));
+                  alCambiar(await confirmarComensales(mesa.idSesion, ids, revisada));
                 } catch (e) {
                   // Más de 2 horas sin actividad y con algo pendiente: ¿es el mismo grupo o uno nuevo?
                   if (e instanceof ErrorApi && e.codigo === "PENDIENTES_DE_ANTES") {
