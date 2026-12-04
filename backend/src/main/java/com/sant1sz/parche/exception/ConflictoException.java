@@ -81,6 +81,38 @@ public class ConflictoException extends RuntimeException {
                 "Cuando el mesero te confirme en la mesa, podrás pedir la cuenta y pagar.");
     }
 
+    /** Límite por mesa de los llamados de personas sin confirmar (con una foto del QR no se llama sin fin). */
+    public static ConflictoException llamadosSinConfirmar() {
+        return new ConflictoException("LLAMADOS_POR_CONFIRMAR", "El mesero ya tiene llamados de esta mesa. Espera a que llegue.");
+    }
+
+    public static ConflictoException llamadoReciente() {
+        return new ConflictoException("LLAMADO_RECIENTE", "Acabas de llamar al mesero. Espera unos segundos para volver a llamarlo.");
+    }
+
+    public static ConflictoException sinLlamado() {
+        return new ConflictoException("SIN_LLAMADO", "No tienes un llamado activo.");
+    }
+
+    public static ConflictoException recordarPronto() {
+        return new ConflictoException("RECORDAR_PRONTO", "Le avisamos al mesero hace poco. Podrás recordarle en unos minutos.");
+    }
+
+    /** Para el comensal: ya no hace falta recordar. */
+    public static ConflictoException meseroEnCamino() {
+        return new ConflictoException("LLAMADO_EN_CAMINO", "El mesero ya viene en camino.");
+    }
+
+    /** Para el mesero: otro ya tocó "Voy". */
+    public static ConflictoException yaVa(String nombre) {
+        return new ConflictoException("LLAMADO_EN_CAMINO", "Ya va " + nombre + " a esa mesa.");
+    }
+
+    public static ConflictoException llamadoTerminado() {
+        return new ConflictoException("LLAMADO_TERMINADO",
+                "Ese llamado ya terminó: la persona lo canceló, la quitaron o se cerró la mesa.");
+    }
+
     public static ConflictoException mesaCerrada() {
         return new ConflictoException("MESA_CERRADA", "La mesa ya está cerrada.");
     }

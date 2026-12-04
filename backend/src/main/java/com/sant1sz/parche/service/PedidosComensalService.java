@@ -62,6 +62,7 @@ public class PedidosComensalService {
     private final MesaRepository mesas;
     private final PagoComensalRepository pagosComensal;
     private final PagoRepository pagos;
+    private final LlamadoService llamados;
     private final ApplicationEventPublisher avisos;
     private final Clock reloj;
 
@@ -75,6 +76,7 @@ public class PedidosComensalService {
             MesaRepository mesas,
             PagoComensalRepository pagosComensal,
             PagoRepository pagos,
+            LlamadoService llamados,
             ApplicationEventPublisher avisos,
             Clock reloj) {
         this.categorias = categorias;
@@ -86,6 +88,7 @@ public class PedidosComensalService {
         this.mesas = mesas;
         this.pagosComensal = pagosComensal;
         this.pagos = pagos;
+        this.llamados = llamados;
         this.avisos = avisos;
         this.reloj = reloj;
     }
@@ -304,7 +307,8 @@ public class PedidosComensalService {
                 yo.confirmado(),
                 personas,
                 personas.stream().mapToLong(MesaComensalResponse.Persona::totalPedido).sum(),
-                miParte(yo.getId()));
+                miParte(yo.getId()),
+                llamados.miLlamado(yo.getId()));
     }
 
     /** Para el pie del menú: con la parte cubierta, no se ofrece "Pagar mi parte". */

@@ -1,7 +1,9 @@
 package com.sant1sz.parche.dto;
 
+import com.sant1sz.parche.model.EstadoLlamado;
 import com.sant1sz.parche.model.EstadoPedido;
 import com.sant1sz.parche.model.EstadoSesion;
+import com.sant1sz.parche.model.MotivoLlamado;
 import java.time.Instant;
 import java.util.List;
 
@@ -12,6 +14,7 @@ import java.util.List;
  * @param idYo      el comensal que pregunta
  * @param totalMesa lo ya pedido por todos (sin cancelados); los carritos no cuentan
  * @param miParte   si un pago ya cubre la parte de quien pregunta, y si el mesero lo confirmó
+ * @param miLlamado su llamado al mesero activo, o el último atendido hace poco; null si no hay
  */
 public record MesaComensalResponse(
         Long idSesion,
@@ -20,7 +23,14 @@ public record MesaComensalResponse(
         boolean yoConfirmado,
         List<Persona> personas,
         long totalMesa,
-        CuentaMesaResponse.EstadoParte miParte) {
+        CuentaMesaResponse.EstadoParte miParte,
+        MiLlamado miLlamado) {
+
+    /**
+     * @param recordarDesde desde cuándo puede tocar "Recordar al mesero" (solo si nadie ha dicho "Voy")
+     */
+    public record MiLlamado(EstadoLlamado estado, MotivoLlamado motivo, Instant creadoEn, Instant recordarDesde) {
+    }
 
     /**
      * @param retirado      el mesero la quitó de la mesa; aparece solo si pidió algo que no se canceló

@@ -50,6 +50,7 @@ public class MesaService {
     private final MesaRepository mesas;
     private final SesionMesaRepository sesiones;
     private final ComensalRepository comensales;
+    private final LlamadoService llamados;
     private final ApplicationEventPublisher avisos;
     private final Clock reloj;
 
@@ -57,11 +58,13 @@ public class MesaService {
             MesaRepository mesas,
             SesionMesaRepository sesiones,
             ComensalRepository comensales,
+            LlamadoService llamados,
             ApplicationEventPublisher avisos,
             Clock reloj) {
         this.mesas = mesas;
         this.sesiones = sesiones;
         this.comensales = comensales;
+        this.llamados = llamados;
         this.avisos = avisos;
         this.reloj = reloj;
     }
@@ -95,6 +98,7 @@ public class MesaService {
         SesionMesa sesion = sesiones.findFirstByIdMesaAndEstadoNot(mesa.getId(), EstadoSesion.CERRADA).orElse(null);
         if (sesion != null && abandonada(sesion, ahora)) {
             sesion.cerrarPorInactividad(ahora);
+            llamados.descartarDeSesion(sesion.getId(), ahora);
             avisos.publishEvent(new AvisoTiempoReal.MesaTerminada(sesion.getIdNegocio(), sesion.getId()));
             // Antes de abrir la nueva: la base admite una sola sesión sin cerrar por mesa.
             sesiones.flush();
