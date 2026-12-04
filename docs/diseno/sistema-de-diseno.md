@@ -84,6 +84,24 @@ Este es un primer sistema, pequeño a propósito: colores en dos temas, tipograf
 - **Sonido.** Mientras el audio no esté activo, arriba de la vista: "Activa el sonido para oír los llamados. Solo suena con esta vista abierta y la pantalla encendida." con "Activar sonido" (`ink`). El título de la pestaña lleva la cuenta: "(2) Llamados · Mesas abiertas".
 - En la tarjeta de la mesa, quien llamó aparece en `small`: "Ana llamó".
 
+## Modo mesero
+
+- Para quien no tiene celular, no tiene datos o prefiere pedirle al mesero. El mesero hace lo mismo que haría la persona desde su celular, con las mismas reglas. Parche no reemplaza al mesero: le quita trabajo cuando se puede.
+- **Abrir mesa.** "Abrir mesa" (`surface`, con ícono) va al lado del título de "Mesas abiertas". Abre una hoja con los números de las mesas en una cuadrícula de 4 columnas: botones de 56 px de alto, en `surface`, con el número en `heading`. Una mesa ocupada no tiene fondo, lleva el número en `ink-muted` con "Abierta" escrito debajo, y no se puede tocar. Tocar una libre la abre, y la hoja pasa a "Agregar a la mesa 5".
+- **Agregar persona.** Cada mesa tiene "Agregar persona" (`surface`). Abre una hoja con quienes ya están y, abajo, junto al pulgar, el campo "Nombre" y "Agregar" (`ink`). Después de agregar a alguien, el campo queda vacío y con el foco, listo para la siguiente persona. Quien agrega el mesero nace confirmada: en la lista del mesero dice "Sin celular" en vez de "Confirmado".
+- **Pedir por alguien.** Cada persona confirmada tiene "Pedir" (`surface`) en su fila; quien no está confirmada no lo tiene (primero se confirma). "Pedir" abre la página "Pedir para Doña Marta", con "Mesa 5" debajo en `small` `ink-muted`.
+  - Los chips de categorías van fijos arriba, como en el menú del cliente.
+  - Cada producto es una fila: el nombre en `heading`, el precio en `small` `ink-muted` y, a la derecha, "+" (`surface`, 48 px).
+  - Con cantidad, el control pasa a "− 2 +": los botones en `surface` de 48 px y la cantidad en el color fijo de la persona, con `on-accent`. Así se alcanza con el pulgar y se ve de un vistazo qué lleva.
+  - Tocar el nombre abre una hoja corta para escribir la nota.
+  - Un producto agotado lleva el nombre en `ink-muted` y "Agotado", sin botón.
+- **Revisar.** Abajo, fijo, va "Revisar el pedido" en `accent`, con cuántos productos lleva y el total: es la única acción principal de la página. Abre la hoja "Revisar el pedido", con cada línea ("2 × Tinto", la nota debajo y lo que cuesta a la derecha), el total en `heading` y "Enviar a la cocina" en `accent`. Nada se envía sin pasar por este paso: un toque equivocado no llega a la cocina.
+- **Enviado.** La página dice "Listo. El pedido de Doña Marta va para la cocina." con "Volver a las mesas" (`ink`) y "Pedir algo más para Doña Marta" (`surface`).
+- **Parte paga.** Si la parte de la persona ya está paga, la página lo dice arriba, en `body` con ícono: "La parte de Ana ya está paga. Lo que pidas irá a una parte aparte: Ana (2)." Esa parte se cobra con "Registrar pago", como cualquier otra.
+- **Errores** (un producto agotado, la cuenta pedida, la red) van dentro de la hoja de revisión, encima de "Enviar a la cocina", en `danger` con ícono.
+- **En el celular de la persona.** En "La mesa", un pedido que hizo el mesero lleva debajo de su estado "Lo pidió Andrés" (el primer nombre, en `small` `ink-muted`). Su carrito no cambia.
+- **Quien ya pagó su parte** no ve botones para agregar productos en el menú. Arriba, con ícono: "Ya pagaste tu parte. Para pedir algo más, llama al mesero." La campana está en el pie.
+
 ## Acciones en listas del personal
 
 - En las vistas del personal con varios elementos en la misma pantalla (por ejemplo, las mesas abiertas), `accent` no alcanza: es una sola acción principal por pantalla.
