@@ -17,7 +17,7 @@ Decisiones tomadas para bloques futuros. Cuando un punto se implemente, se borra
   - Seguridad:
     - Revisión de cada endpoint como atacante: ids de otro negocio, saltarse la confirmación, montos negativos o enormes, XSS en nombres y notas, archivos disfrazados y abuso del canal en vivo.
     - Escaneo con OWASP ZAP contra la app corriendo.
-    - Dependencias con vulnerabilidades conocidas.
+    - Dependencias con vulnerabilidades conocidas: Dependabot y `npm audit` en el CI ya están; falta OWASP Dependency-Check para Maven (necesita una clave de la API de NVD, como secreto del repositorio).
     - Cabeceras de seguridad (CSP y las demás).
     - Ningún secreto en el repositorio, incluido el historial.
   - Carga:
