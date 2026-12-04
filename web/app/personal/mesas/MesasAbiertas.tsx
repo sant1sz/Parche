@@ -217,9 +217,10 @@ function TarjetaMesa({
   const [cierre, setCierre] = useState<{ pendientes: PendientesDeCierre; mesa: MesaPersonal } | null>(null);
   const setPendientesCierre = (pendientes: PendientesDeCierre | null) => setCierre(pendientes ? { pendientes, mesa } : null);
   // Al preguntar por el cierre, lo pendiente que la vista ya conoce se muestra desde el primer toque y se
-  // recalcula con cada actualización de la mesa.
+  // recalcula con cada actualización de la mesa. Después de un 409, si la mesa cambia, sigue la pregunta
+  // con lo que la vista sabe ahora (hacer() ya limpió `preguntando` al volver del 409 sin error).
   const pendientesCierre =
-    (cierre?.mesa === mesa ? cierre.pendientes : null) ?? (preguntando === "cerrar" ? pendientesConocidos(mesa) : null);
+    (cierre?.mesa === mesa ? cierre.pendientes : null) ?? (preguntando === "cerrar" || cierre ? pendientesConocidos(mesa) : null);
   function cancelarCierre() {
     setPendientesCierre(null);
     setPreguntando(null);

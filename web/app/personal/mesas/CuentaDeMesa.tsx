@@ -184,7 +184,9 @@ function Registrar({
   const sinPagar = mesa.cuenta.partes.filter((p) => p.estado === "SIN_PAGAR");
   const [elegidas, setElegidas] = useState<number[]>(sinPagar.map((p) => p.idComensal));
   const [metodo, setMetodo] = useState<"EFECTIVO" | "TARJETA" | "BREB">("EFECTIVO");
-  const monto = sinPagar.filter((p) => elegidas.includes(p.idComensal)).reduce((s, p) => s + p.consumo, 0);
+  // La mesa se actualiza mientras el formulario está abierto: solo cuentan y se envían las que siguen sin pagar.
+  const vigentes = sinPagar.filter((p) => elegidas.includes(p.idComensal));
+  const monto = vigentes.reduce((s, p) => s + p.consumo, 0);
   return (
     <div className="flex flex-col gap-3 rounded-md border border-line p-3">
       <fieldset className="flex flex-col">
@@ -216,8 +218,8 @@ function Registrar({
       <div className="flex gap-2">
         <button
           type="button"
-          disabled={ocupado || elegidas.length === 0}
-          onClick={() => alRegistrar(elegidas, metodo)}
+          disabled={ocupado || vigentes.length === 0}
+          onClick={() => alRegistrar(vigentes.map((p) => p.idComensal), metodo)}
           className="h-11 rounded-md bg-ink px-3 text-label text-on-ink disabled:opacity-60"
         >
           Registrar {formatearPesos(monto)}

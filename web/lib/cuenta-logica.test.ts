@@ -4,6 +4,7 @@ import type { CuentaComensal, ParteCuenta } from "./cuenta.ts";
 import type { MesaPersonal } from "./mesa.ts";
 import {
   avisoDeMiParte,
+  elegidasPendientes,
   pendientesConocidos,
   propinasDeLaMesa,
   resumenDePropinas,
@@ -41,6 +42,9 @@ test("partes pendientes y lo que suman las elegidas", () => {
   ]);
   assert.deepEqual(partesPendientes(c).map((p) => p.nombre), ["Ana", "Dani"]);
   assert.equal(montoDe(c, new Set([1, 4])), 21_500);
+  // Beto ya está cubierto (otra persona pagó mientras se elegía): no suma ni se envía.
+  assert.equal(montoDe(c, new Set([1, 2, 4])), 21_500);
+  assert.deepEqual(elegidasPendientes(c, new Set([1, 2, 4])), [1, 4]);
 });
 
 test("el estado de cada parte, con quién pagó si fue otra persona", () => {

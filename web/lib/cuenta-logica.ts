@@ -18,9 +18,18 @@ export function partesPendientes(cuenta: CuentaComensal): ParteCuenta[] {
   return cuenta.partes.filter((p) => p.consumo > 0 && p.cobertura === null);
 }
 
-/** Lo que suman las partes elegidas. */
+/**
+ * Las partes elegidas que siguen pendientes. La cuenta se actualiza mientras se paga: si otra persona
+ * pagó una de las elegidas, sale de la suma y de lo que se envía.
+ */
+export function elegidasPendientes(cuenta: CuentaComensal, elegidas: ReadonlySet<number>): number[] {
+  return partesPendientes(cuenta).filter((p) => elegidas.has(p.idComensal)).map((p) => p.idComensal);
+}
+
+/** Lo que suman las partes elegidas que siguen pendientes. */
 export function montoDe(cuenta: CuentaComensal, elegidas: ReadonlySet<number>): number {
-  return cuenta.partes.filter((p) => elegidas.has(p.idComensal)).reduce((suma, p) => suma + p.consumo, 0);
+  const vigentes = new Set(elegidasPendientes(cuenta, elegidas));
+  return cuenta.partes.filter((p) => vigentes.has(p.idComensal)).reduce((suma, p) => suma + p.consumo, 0);
 }
 
 /**

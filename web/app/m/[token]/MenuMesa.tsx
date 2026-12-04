@@ -349,6 +349,7 @@ export function MenuMesa({ negocio, numeroMesa, alTerminar, alSalir }: Props) {
       {hoja?.tipo === "cuenta" && (
         <HojaCuenta
           version={mesa}
+          confirmado={mesa.yoConfirmado}
           colorDe={(idComensal) => {
             const persona = mesa.personas.find((p) => p.id === idComensal);
             return persona ? colorDe(persona) : "comensal-2";

@@ -17,6 +17,7 @@ import {
   avisoDeMiParte,
   estadoDeParte,
   leerPesos,
+  elegidasPendientes,
   montoDe,
   partesPendientes,
   propinaMaxima,
@@ -27,6 +28,8 @@ import { formatearPesos } from "@/lib/formato";
 type Props = {
   /** Cambia con cada actualización de la mesa (tiempo real): la cuenta se vuelve a pedir. */
   version: unknown;
+  /** Si el mesero ya confirmó a esta persona: antes no pide la cuenta ni paga (el servidor responde SIN_CONFIRMAR). */
+  confirmado: boolean;
   colorDe: (idComensal: number) => ColorComensal;
   alCerrar: () => void;
   /** El lugar terminó (401). */
@@ -36,7 +39,7 @@ type Props = {
 type Propina = "ninguna" | "sugerida" | "otra";
 
 /** La cuenta de la mesa y el pago. Docs: docs/diseno, "La cuenta y el pago". */
-export function HojaCuenta({ version, colorDe, alCerrar, alTerminar }: Props) {
+export function HojaCuenta({ version, confirmado, colorDe, alCerrar, alTerminar }: Props) {
   const [cuenta, setCuenta] = useState<CuentaComensal | null>(null);
   const [paso, setPaso] = useState<"cuenta" | "pagar">("cuenta");
   const [error, setError] = useState<string | null>(null);
@@ -120,7 +123,8 @@ export function HojaCuenta({ version, colorDe, alCerrar, alTerminar }: Props) {
       pie={
         <div className="flex flex-col gap-3">
           {error && <Error texto={error} />}
-          {pendientes.length > 0 && (
+          {!confirmado && <Nota icono="reloj">Cuando el mesero te confirme en la mesa, podrás pedir la cuenta y pagar.</Nota>}
+          {confirmado && pendientes.length > 0 && (
             <button
               type="button"
               onClick={() => setPaso("pagar")}
@@ -129,7 +133,8 @@ export function HojaCuenta({ version, colorDe, alCerrar, alTerminar }: Props) {
               {yoPendiente ? "Pagar mi parte" : "Pagar la parte de otros"}
             </button>
           )}
-          {abierta &&
+          {confirmado &&
+            abierta &&
             (preguntandoCuenta ? (
               <div className="flex flex-col gap-3 rounded-md border border-line p-3">
                 <p className="text-body">Nadie en la mesa podrá pedir más. El mesero puede reabrirla.</p>
@@ -286,7 +291,7 @@ function Pagar({
               disabled={!puedePagar}
               onClick={() =>
                 alPagar({
-                  comensales: [...elegidas],
+                  comensales: elegidasPendientes(cuenta, elegidas),
                   montoVisto: monto,
                   propina: valorPropina,
                   metodo: metodo === "BREB" ? "BREB" : "EFECTIVO",
