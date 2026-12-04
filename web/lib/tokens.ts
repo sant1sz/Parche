@@ -110,7 +110,7 @@ export const colores = [
       "noche": "#FF8A8A",
       "dia": "#B42318"
     },
-    "usage": "Texto e íconos de error sobre ground (mensajes de formulario, pedido rechazado). Siempre con un ícono y un texto que explique el error: nunca el color solo. Pasa 4.5:1 en ambos temas."
+    "usage": "Texto e íconos de error sobre ground (mensajes de formulario, pedido rechazado). Siempre con un ícono y un texto que explique el error: nunca el color solo. También, sin relleno, la opción peligrosa de una confirmación que no se deshace (\"Cerrar de todos modos\"). Pasa 4.5:1 en ambos temas."
   },
   {
     "name": "estado-nuevo",
