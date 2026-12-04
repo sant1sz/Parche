@@ -108,6 +108,10 @@ export function MesasAbiertas() {
     void cargar();
   }, [cargar]);
 
+  // Next guarda el estado de la vista al salir (por ejemplo, a "Pedir para…") y lo devuelve al volver: al
+  // salir se cierra la hoja de "Abrir mesa" o de "Agregar persona", para no volver con ella abierta.
+  useEffect(() => () => setHoja(null), []);
+
   // Actualización periódica: cada 15 s sin conexión en vivo; con ella, cada minuto (para "hace X
   // min" y las mesas que se abandonan solas). Con la pestaña oculta, nada.
   useEffect(() => {

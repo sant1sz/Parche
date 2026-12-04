@@ -80,6 +80,15 @@ export function PedirPorOtro({ idSesion, idComensal }: { idSesion: number; idCom
     // Trae la mesa y el menú al entrar; el estado cambia cuando llega la respuesta.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void cargar();
+    // Next guarda el estado de la página al salir de ella (cacheComponents) y lo devuelve al volver. Al salir,
+    // el pedido empieza de cero: que no reaparezca "Listo…" ni un pedido a medias de hace rato.
+    return () => {
+      setArmado({});
+      setHoja(null);
+      setError(null);
+      setPartePagaAhora(false);
+      setEnviado(null);
+    };
   }, [cargar]);
 
   if (carga.tipo === "cargando") {
