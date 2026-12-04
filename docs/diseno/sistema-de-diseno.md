@@ -62,7 +62,7 @@ Este es un primer sistema, pequeño a propósito: colores en dos temas, tipograf
 
 ## La cuenta y el pago
 
-- **Entrada.** "La cuenta" se abre desde "La mesa" ("Ver la cuenta"). Con la cuenta pedida, el pie cambia "Pedir" por "Pagar mi parte" en `accent`.
+- **Entrada.** "La cuenta" se abre desde "La mesa" ("Ver la cuenta"). Con la cuenta pedida, el pie cambia "Pedir" por "Pagar mi parte" en `accent`. Si un pago ya cubre la parte propia, el pie no ofrece pagar: muestra el estado en `small` con ícono ("Tu parte está paga" o "Tu pago está por confirmar") y "Ver la cuenta" en `surface`; desde la cuenta se pueden cubrir partes de otros.
 - **Arriba, el aviso de la propia parte** en `body` con ícono: "Beto pagó tu parte.", "Pagaste tu parte." o "Falta que el mesero lo confirme.". En un negocio demo, antes de todo: "Demo: ningún pago es real.".
 - **"Tu parte".** Las líneas en `small` (cantidad × producto a la izquierda, lo que cuesta a la derecha) y el total en `heading`.
 - **"La mesa".** Cada persona con su avatar, su nombre, el estado escrito en `small` `ink-muted` ("Sin pagar", "Pago por confirmar", "Pagado, pagó Beto") y su monto a la derecha. Quien el mesero quitó dice "(ya no está)". Abajo: total de la mesa, pagado, por confirmar y lo que falta.

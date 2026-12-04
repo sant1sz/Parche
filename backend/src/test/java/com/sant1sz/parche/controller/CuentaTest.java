@@ -225,7 +225,9 @@ class CuentaTest extends IntegracionTest {
             Comensal ana = entrar("Ana");
             confirmarTodos(ana);
             pedir(ana, calentado, 1);
+            miParte(ana, "SIN_PAGAR");
             pagar(ana, CALENTADO, 0, "BREB", ana.id());
+            miParte(ana, "POR_CONFIRMAR");
             long pago = jdbc.queryForObject("select id from pago where id_sesion = ?", Long.class, ana.sesion());
 
             mesaDelMesero()
@@ -237,6 +239,7 @@ class CuentaTest extends IntegracionTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.cuenta.partes[0].estado").value("PAGADO"))
                     .andExpect(jsonPath("$.cuenta.pagada").value(true));
+            miParte(ana, "PAGADO");
             mockMvc.perform(post("/api/personal/pagos/{id}/confirmar", pago).with(con(mesero))).andExpect(status().isOk());
             cuenta(ana).andExpect(jsonPath("$.partes[0].cobertura.estado").value("CONFIRMADO"));
         }
@@ -453,6 +456,13 @@ class CuentaTest extends IntegracionTest {
         agregar(comensal, producto, cantidad).andExpect(status().isOk());
         mockMvc.perform(post("/api/comensal/pedidos").with(con(comensal.cookie()))).andExpect(status().isOk());
         return jdbc.queryForObject("select max(id) from pedido where id_comensal = ?", Long.class, comensal.id());
+    }
+
+    /** El estado de la propia parte en la vista de la mesa del comensal (el pie del menú). */
+    private void miParte(Comensal comensal, String estado) throws Exception {
+        mockMvc.perform(get("/api/comensal/mesa").with(con(comensal.cookie())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.miParte").value(estado));
     }
 
     private ResultActions cuenta(Comensal comensal) throws Exception {

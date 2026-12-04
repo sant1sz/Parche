@@ -11,6 +11,7 @@ import java.util.List;
  *
  * @param idYo      el comensal que pregunta
  * @param totalMesa lo ya pedido por todos (sin cancelados); los carritos no cuentan
+ * @param miParte   si un pago ya cubre la parte de quien pregunta, y si el mesero lo confirmó
  */
 public record MesaComensalResponse(
         Long idSesion,
@@ -18,7 +19,8 @@ public record MesaComensalResponse(
         Long idYo,
         boolean yoConfirmado,
         List<Persona> personas,
-        long totalMesa) {
+        long totalMesa,
+        CuentaMesaResponse.EstadoParte miParte) {
 
     /**
      * @param retirado      el mesero la quitó de la mesa; aparece solo si pidió algo que no se canceló

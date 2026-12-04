@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleAlert, Clock, Minus, Plus, ReceiptText } from "lucide-react";
+import { CircleAlert, CircleCheck, Clock, Minus, Plus, ReceiptText } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Avatar, colorRelativo, type ColorComensal } from "@/components/Avatar";
 import { Hoja } from "@/components/Hoja";
@@ -177,6 +177,8 @@ export function MenuMesa({ negocio, numeroMesa, alTerminar, alSalir }: Props) {
     [mesa?.idYo, otros],
   );
   const abierta = mesa?.estado === "ABIERTA";
+  // Un pago ya cubre la propia parte: no se pide más ni se ofrece "Pagar mi parte" (PARTE_PAGADA).
+  const cubierta = mesa !== null && mesa.miParte !== "SIN_PAGAR";
 
   if (!menu || !mesa || !yo) {
     return (
@@ -258,15 +260,34 @@ export function MenuMesa({ negocio, numeroMesa, alTerminar, alSalir }: Props) {
             )}
           </div>
           <p className="text-small text-ink-muted">Pedido en la mesa: {formatearPesos(mesa.totalMesa)}</p>
+          {cubierta && (
+            <p className="flex items-center gap-2 text-small text-ink">
+              {mesa.miParte === "PAGADO" ? (
+                <CircleCheck size={18} strokeWidth={2} aria-hidden="true" className="shrink-0" />
+              ) : (
+                <Clock size={18} strokeWidth={2} aria-hidden="true" className="shrink-0" />
+              )}
+              {mesa.miParte === "PAGADO" ? "Tu parte está paga" : "Tu pago está por confirmar"}
+            </p>
+          )}
           <div className="flex gap-3">
             <button
               type="button"
               onClick={() => setHoja({ tipo: "mesa" })}
-              className={`h-14 rounded-lg bg-surface px-4 text-label text-ink ${yo.carrito.length > 0 && abierta ? "shrink-0" : "flex-1"}`}
+              className={`h-14 rounded-lg bg-surface px-4 text-label text-ink ${yo.carrito.length > 0 && abierta && !cubierta ? "shrink-0" : "flex-1"}`}
             >
               La mesa
             </button>
-            {yo.carrito.length > 0 && abierta ? (
+            {cubierta ? (
+              // Con la parte cubierta no se ofrece pagar; las partes de otros se cubren desde la cuenta.
+              <button
+                type="button"
+                onClick={() => setHoja({ tipo: "cuenta" })}
+                className="h-14 flex-1 rounded-lg bg-surface px-4 text-label text-ink"
+              >
+                Ver la cuenta
+              </button>
+            ) : yo.carrito.length > 0 && abierta ? (
               <button
                 type="button"
                 onClick={() => setHoja({ tipo: "pedido" })}
