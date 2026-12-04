@@ -283,7 +283,7 @@ class SesionMesaTest extends IntegracionTest {
         }
 
         @Test
-        @DisplayName("con algo pendiente nunca se cierra sola: a las 4 horas la persona sigue, el mesero la ve y el escaneo cae en la misma sesión")
+        @DisplayName("con plata pendiente nunca se cierra sola: a las 4 horas la persona sigue, el mesero la ve y el escaneo cae en la misma sesión")
         void conPendientesNoSeCierra() throws Exception {
             MvcResult ana = unirse(MESA_1, "Ana").andReturn();
             long sesion = idSesion(ana);
@@ -335,6 +335,32 @@ class SesionMesaTest extends IntegracionTest {
             assertThat(idSesion(unirse(MESA_1, "Siguiente grupo").andReturn())).isNotEqualTo(sesion);
             assertThat(jdbc.queryForObject("select motivo_cierre from sesion_mesa where id = ?", String.class, sesion))
                     .isEqualTo("INACTIVIDAD");
+        }
+
+        @Test
+        @DisplayName("un pedido pagado que nadie marcó como entregado no la deja abierta: a las 3 horas se cierra sola")
+        void pagadoSinEntregarSeCierra() throws Exception {
+            MvcResult ana = unirse(MESA_1, "Ana").andReturn();
+            long sesion = idSesion(ana);
+            Cookie mesero = sesionDemo(UsuariosDemo.CORREO_MESERO);
+            pedirConfirmacion(mesero, sesion, idYo(ana)).andExpect(status().isOk());
+            pedirUnTinto(cookieDe(ana));
+            mockMvc.perform(post("/api/personal/sesiones/{id}/pagos", sesion).with(con(mesero))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"comensales\": [%d], \"montoVisto\": %d, \"propina\": 0, \"metodo\": \"EFECTIVO\"}"
+                                    .formatted(idYo(ana), precioDelTinto())))
+                    .andExpect(status().isOk());
+
+            // Para el mesero, al cerrar, sigue siendo un pendiente.
+            pedirCierre(mesero, sesion)
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.pedidosSinEntregar").value(1));
+
+            reloj.avanzar(Duration.ofHours(3));
+            mockMvc.perform(get("/api/comensal/yo").with(con(cookieDe(ana))))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.codigo").value("MESA_INACTIVA"));
+            assertThat(idSesion(unirse(MESA_1, "Siguiente grupo").andReturn())).isNotEqualTo(sesion);
         }
 
         @Test

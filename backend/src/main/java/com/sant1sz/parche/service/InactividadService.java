@@ -16,9 +16,9 @@ import org.springframework.transaction.annotation.Transactional;
  * comensal, en el latido del tiempo real y en la vista del mesero:
  * <ol>
  *   <li>pasó el tiempo de {@link ReglasInactividad} sin actividad, y</li>
- *   <li>no tiene nada pendiente para cerrar: consumo sin pagar, pagos por confirmar ni pedidos sin
- *       entregar ({@link CuentaService#conPendientes}). Una mesa con algo pendiente nunca se cierra
- *       sola: la cierra el mesero con la lista de pendientes.</li>
+ *   <li>no tiene plata pendiente: consumo sin pagar ni pagos por confirmar
+ *       ({@link CuentaService#conPendientes}). Una mesa así nunca se cierra sola: la cierra el mesero
+ *       con la lista de pendientes. Los pedidos sin entregar no la detienen si ya están pagados.</li>
  * </ol>
  * Lo segundo solo se consulta para las sesiones que ya pasaron el tiempo: una mesa con actividad
  * reciente no cuesta ninguna consulta de más. Una mesa que sigue abierta por tener pendientes sí

@@ -395,14 +395,16 @@ public class CuentaService {
     }
 
     /**
-     * De estas sesiones, las que tienen algo pendiente para cerrar, con el mismo criterio de
-     * {@link #revisarCierre}: consumo sin pagar, pagos por confirmar o pedidos sin entregar. Una sesión
-     * así no se cierra sola por inactividad (ver {@link InactividadService}).
+     * De estas sesiones, las que tienen plata pendiente: consumo sin pagar o pagos por confirmar. Una
+     * sesión así no se cierra sola por inactividad (ver {@link InactividadService}). Los pedidos sin
+     * entregar no cuentan aquí: si todo está pagado y nadie tocó "Entregado", la mesa no debe quedar
+     * abierta para siempre. Siguen en la lista del mesero al cerrar ({@link #revisarCierre}); y un
+     * pedido sin entregar y sin pagar ya cuenta como consumo sin pagar.
      */
     @Transactional(readOnly = true)
     public Set<Long> conPendientes(Collection<Long> idsSesion) {
         return estados(List.copyOf(idsSesion)).entrySet().stream()
-                .filter(entrada -> pendientes(entrada.getValue()).hay())
+                .filter(entrada -> pendientes(entrada.getValue()).dePlata())
                 .map(Map.Entry::getKey)
                 .collect(Collectors.toSet());
     }
@@ -410,7 +412,11 @@ public class CuentaService {
     private record Pendientes(List<CierreConPendientesException.SinPagar> sinPagar, int porConfirmar, int sinEntregar) {
 
         boolean hay() {
-            return !sinPagar.isEmpty() || porConfirmar > 0 || sinEntregar > 0;
+            return dePlata() || sinEntregar > 0;
+        }
+
+        boolean dePlata() {
+            return !sinPagar.isEmpty() || porConfirmar > 0;
         }
     }
 
