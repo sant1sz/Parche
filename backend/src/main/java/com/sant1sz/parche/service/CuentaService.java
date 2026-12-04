@@ -366,7 +366,7 @@ public class CuentaService {
         mesas.bloquear(sesion.getIdMesa());
         em.refresh(sesion);
         if (sesion.saldoPerdido()) {
-            throw ConflictoException.mesaCerrada();
+            throw ConflictoException.saldoPerdido();
         }
         long monto = validarPartes(estado(sesion.getId()), solicitud);
         Pago pago = pagos.save(Pago.confirmado(sesion.getIdNegocio(), sesion.getId(), solicitud.comensales().getFirst(),

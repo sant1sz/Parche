@@ -29,6 +29,11 @@ public class ConflictoException extends RuntimeException {
         return new ConflictoException("SIN_SALDO", "Esta mesa ya no tiene nada por cobrar.");
     }
 
+    /** Registrar un pago en un saldo que el dueño ya dio por perdido. */
+    public static ConflictoException saldoPerdido() {
+        return new ConflictoException("SALDO_PERDIDO", "El dueño dio este saldo por perdido: ya no se cobra aquí.");
+    }
+
     public static ConflictoException saldoConPagosPorConfirmar() {
         return new ConflictoException("SALDO_CON_PAGOS_POR_CONFIRMAR",
                 "Primero confirma o marca \"No llegó\" en los pagos por confirmar.");

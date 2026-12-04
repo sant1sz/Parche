@@ -61,7 +61,7 @@ class WifiTest extends IntegracionTest {
                 .andExpect(jsonPath("$.red").doesNotExist())
                 .andExpect(jsonPath("$.demo").value(true));
 
-        guardar(dueno, "  " + RED + "  ", CLAVE).andExpect(status().isOk())
+        guardar(dueno, RED, CLAVE).andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.red").value(RED))
                 .andExpect(jsonPath("$.clave").value(CLAVE));
@@ -72,6 +72,10 @@ class WifiTest extends IntegracionTest {
         guardar(sesionDemo(UsuariosDemo.CORREO_COCINA), "Otra", "otra-clave-1").andExpect(status().isForbidden());
         mockMvc.perform(get("/api/negocio/wifi").with(con(mesero))).andExpect(status().isForbidden());
         mockMvc.perform(delete("/api/negocio/wifi").with(con(mesero))).andExpect(status().isForbidden());
+
+        // El nombre de la red va tal cual, con sus espacios: si no, el QR apunta a otra red.
+        guardar(dueno, "LaCeiba ", CLAVE).andExpect(status().isOk()).andExpect(jsonPath("$.red").value("LaCeiba "));
+        guardar(dueno, RED, CLAVE).andExpect(status().isOk());
 
         // Sin clave: una red abierta.
         guardar(dueno, RED, "").andExpect(status().isOk()).andExpect(jsonPath("$.clave").doesNotExist());

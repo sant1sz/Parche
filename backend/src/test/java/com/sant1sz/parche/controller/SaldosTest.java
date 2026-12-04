@@ -267,7 +267,7 @@ class SaldosTest extends IntegracionTest {
 
             // Ya no se cobra ni se da por perdido otra vez.
             registrarPago(ana.sesion(), CALENTADO, ana.id()).andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.codigo").value("MESA_CERRADA"));
+                    .andExpect(jsonPath("$.codigo").value("SALDO_PERDIDO"));
             perdido(dueno, ana.sesion(), CALENTADO).andExpect(status().isConflict())
                     .andExpect(jsonPath("$.codigo").value("SIN_SALDO"));
         }

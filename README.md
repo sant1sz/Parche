@@ -239,7 +239,7 @@ Todos con la cookie del comensal. Las respuestas del carrito y de "Pedir" devuel
 | `GET /api/comensal/cuenta/qr` | Cookie del comensal | La imagen del QR de Bre-B del negocio de la mesa. |
 | `POST /api/personal/pagos/{id}/confirmar` | Mesero o dueño | El dinero llegó: el pago queda confirmado. |
 | `POST /api/personal/pagos/{id}/rechazar` | Mesero o dueño | "No llegó": el pago pasa al historial (V5) y sus partes vuelven a quedar sin pagar. |
-| `POST /api/personal/sesiones/{id}/pagos` | Mesero o dueño | El mesero cobra directamente unas partes (efectivo, datáfono o Bre-B): el pago queda confirmado. También en una mesa cerrada con saldo; 409 `MESA_CERRADA` si ese saldo se dio por perdido. |
+| `POST /api/personal/sesiones/{id}/pagos` | Mesero o dueño | El mesero cobra directamente unas partes (efectivo, datáfono o Bre-B): el pago queda confirmado. También en una mesa cerrada con saldo; 409 `SALDO_PERDIDO` si el dueño lo dio por perdido. |
 | `GET /api/personal/saldos` | Mesero o dueño | "Saldos pendientes": las mesas cerradas de los últimos 30 días con consumo sin pagar o pagos por confirmar, con su cuenta. |
 | `POST /api/personal/sesiones/{id}/saldo/perdido` | Dueño | "Dar por perdido" con `{ "montoVisto" }`: queda quién, cuándo y cuánto. 403 para el mesero; 409 si la mesa sigue abierta (`MESA_ABIERTA`), no tiene saldo (`SIN_SALDO`), tiene pagos por confirmar (`SALDO_CON_PAGOS_POR_CONFIRMAR`) o el monto cambió (`CUENTA_DESACTUALIZADA`). |
 | `POST /api/personal/sesiones/{id}/reabrir` | Mesero o dueño | "Reabrir la cuenta": la mesa vuelve a poder pedir. |
@@ -252,7 +252,7 @@ Todas las respuestas que llevan la clave van con `Cache-Control: no-store`. Ning
 
 | Endpoint | Acceso | Qué hace |
 | --- | --- | --- |
-| `GET`/`PUT`/`DELETE /api/negocio/wifi` | Dueño | La red (hasta 32 bytes) y la clave `{ "red", "clave" }`: de 8 a 63 caracteres ASCII, o vacía para una red abierta. |
+| `GET`/`PUT`/`DELETE /api/negocio/wifi` | Dueño | La red (hasta 32 bytes, tal cual, con sus espacios) y la clave `{ "red", "clave" }`: de 8 a 63 caracteres ASCII, o vacía para una red abierta. |
 | `GET /api/personal/wifi` | Todo el personal | La red, la clave y `qr`: los módulos del código QR (filas de "1" y "0", generados con ZXing). 404 si el negocio no tiene. |
 | `GET /api/comensal/wifi` | Cookie del comensal | Lo mismo, solo para quien ya está confirmado (409 `SIN_CONFIRMAR`). `GET /api/comensal/yo` dice si hay Wi-Fi (`hayWifi`), sin la red ni la clave. |
 

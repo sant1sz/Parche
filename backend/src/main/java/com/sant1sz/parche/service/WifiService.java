@@ -50,8 +50,9 @@ public class WifiService {
 
     @Transactional
     public WifiNegocioResponse guardar(UsuarioAutenticado usuario, WifiNegocioRequest solicitud) {
-        String red = solicitud.red() == null ? "" : solicitud.red().strip();
-        if (red.isEmpty()) {
+        // Sin recortar: el nombre de una red puede empezar o terminar con espacios, y el QR tiene que ser exacto.
+        String red = solicitud.red() == null ? "" : solicitud.red();
+        if (red.isBlank()) {
             throw new DatoInvalidoException("red", "Escribe el nombre de la red.");
         }
         if (red.getBytes(StandardCharsets.UTF_8).length > RED_MAXIMO_BYTES) {
