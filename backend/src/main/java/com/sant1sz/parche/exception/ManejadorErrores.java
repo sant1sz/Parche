@@ -124,6 +124,16 @@ public class ManejadorErrores extends ResponseEntityExceptionHandler {
         return handleExceptionInternal(ex, cuerpo, new HttpHeaders(), HttpStatus.CONFLICT, request);
     }
 
+    @ExceptionHandler(PendientesDeAntesException.class)
+    ResponseEntity<Object> pendientesDeAntes(PendientesDeAntesException ex, WebRequest request) {
+        ProblemDetail cuerpo = problema(HttpStatus.CONFLICT, "PENDIENTES_DE_ANTES", ex.getMessage());
+        cuerpo.setProperty("idSesion", ex.getIdSesion());
+        cuerpo.setProperty("sinPagar", ex.getSinPagar());
+        cuerpo.setProperty("pagosPorConfirmar", ex.getPagosPorConfirmar());
+        cuerpo.setProperty("pedidosSinEntregar", ex.getPedidosSinEntregar());
+        return handleExceptionInternal(ex, cuerpo, new HttpHeaders(), HttpStatus.CONFLICT, request);
+    }
+
     @ExceptionHandler(DatoInvalidoException.class)
     ResponseEntity<Object> datoInvalido(DatoInvalidoException ex, WebRequest request) {
         return validacion(ex, List.of(new ErrorCampo(ex.getCampo(), ex.getMessage())), new HttpHeaders(), request);

@@ -60,6 +60,7 @@ public class MeseroService {
     private final PagoComensalRepository pagosComensal;
     private final MesaService mesaService;
     private final MesasPersonalService mesasPersonal;
+    private final CuentaService cuentas;
     private final PedidosComensalService pedidosComensal;
     private final InactividadService inactividad;
     private final ApplicationEventPublisher avisos;
@@ -75,6 +76,7 @@ public class MeseroService {
             PagoComensalRepository pagosComensal,
             MesaService mesaService,
             MesasPersonalService mesasPersonal,
+            CuentaService cuentas,
             PedidosComensalService pedidosComensal,
             InactividadService inactividad,
             ApplicationEventPublisher avisos,
@@ -88,6 +90,7 @@ public class MeseroService {
         this.pagosComensal = pagosComensal;
         this.mesaService = mesaService;
         this.mesasPersonal = mesasPersonal;
+        this.cuentas = cuentas;
         this.pedidosComensal = pedidosComensal;
         this.inactividad = inactividad;
         this.avisos = avisos;
@@ -101,13 +104,23 @@ public class MeseroService {
     @Transactional(readOnly = true)
     public List<MesaDelLocalResponse> mesasDelLocal(UsuarioAutenticado usuario) {
         List<SesionMesa> sinCerrar = sesiones.findByIdNegocioAndEstadoNotOrderByAbiertaEnAsc(usuario.idNegocio(), EstadoSesion.CERRADA);
-        Set<Long> abandonadas = inactividad.abandonadas(sinCerrar, reloj.instant());
-        Set<Long> ocupadas = sinCerrar.stream()
+        Instant ahora = reloj.instant();
+        Set<Long> abandonadas = inactividad.abandonadas(sinCerrar, ahora);
+        Map<Long, SesionMesa> vigentePorMesa = sinCerrar.stream()
                 .filter(s -> !abandonadas.contains(s.getId()))
-                .map(SesionMesa::getIdMesa)
-                .collect(Collectors.toSet());
+                .collect(Collectors.toMap(SesionMesa::getIdMesa, Function.identity()));
+        // Solo las que llevan más de 2 horas quietas cuestan el cálculo de sus pendientes.
+        List<Long> paraRevisar = vigentePorMesa.values().stream()
+                .filter(s -> ReglasInactividad.revisar(s, ahora))
+                .map(SesionMesa::getId)
+                .toList();
+        Set<Long> conPendientes = paraRevisar.isEmpty() ? Set.of() : cuentas.conPendientesDeCierre(paraRevisar);
         return mesas.findByNegocioIdAndActivaTrueOrderByNumeroAsc(usuario.idNegocio()).stream()
-                .map(m -> new MesaDelLocalResponse(m.getId(), m.getNumero(), !ocupadas.contains(m.getId())))
+                .map(m -> {
+                    SesionMesa vigente = vigentePorMesa.get(m.getId());
+                    return new MesaDelLocalResponse(m.getId(), m.getNumero(), vigente == null,
+                            vigente == null ? null : vigente.getId(), vigente != null && conPendientes.contains(vigente.getId()));
+                })
                 .toList();
     }
 
@@ -122,7 +135,12 @@ public class MeseroService {
                 .orElseThrow(() -> new RecursoNoEncontradoException("No encontramos esa mesa."));
         mesas.bloquear(mesa.getId());
         Instant ahora = reloj.instant();
-        if (mesaService.sesionVigenteBloqueada(mesa.getId(), ahora) != null) {
+        SesionMesa vigente = mesaService.sesionVigenteBloqueada(mesa.getId(), ahora);
+        if (vigente != null) {
+            // Con pendientes de antes, la lista: el mesero decide si cierra la anterior para abrirla.
+            if (ReglasInactividad.revisar(vigente, ahora)) {
+                cuentas.revisarPendientesDeAntes(vigente, mesa.getNumero());
+            }
             throw ConflictoException.mesaOcupada(mesa.getNumero());
         }
         SesionMesa sesion = sesiones.saveAndFlush(SesionMesa.abiertaPorMesero(usuario.idNegocio(), mesa.getId(), usuario.id(), ahora));

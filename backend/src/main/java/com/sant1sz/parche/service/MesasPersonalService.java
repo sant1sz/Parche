@@ -137,10 +137,17 @@ public class MesasPersonalService {
      * Confirma que estas personas están en la mesa: desde ahora sus pedidos llegan a la cocina. Se
      * confirman solo las que el mesero tenía en pantalla; si la lista cambió (alguien fue retirado),
      * responde 409 para que la revise.
+     *
+     * <p>En una mesa que lleva más de 2 horas sin actividad y tiene algo pendiente, puede que el grupo
+     * anterior se haya ido y quien escaneó sea de otro: responde 409 (PENDIENTES_DE_ANTES) con la lista,
+     * salvo que el mesero ya la haya visto y diga que es el mismo grupo ({@code revisado}).
      */
     @Transactional
-    public MesaPersonalResponse confirmar(UsuarioAutenticado usuario, Long idSesion, List<Long> idsComensales) {
+    public MesaPersonalResponse confirmar(UsuarioAutenticado usuario, Long idSesion, List<Long> idsComensales, boolean revisado) {
         SesionMesa sesion = sesionBloqueada(usuario, idSesion);
+        if (!revisado && ReglasInactividad.revisar(sesion, reloj.instant())) {
+            cuentas.revisarPendientesDeAntes(sesion, mesas.findById(sesion.getIdMesa()).orElseThrow().getNumero());
+        }
         Map<Long, Comensal> deLaSesion = comensales.findByIdSesionOrderByOrdenAsc(sesion.getId()).stream()
                 .collect(Collectors.toMap(Comensal::getId, Function.identity()));
         Set<Long> pedidos = new HashSet<>(idsComensales);

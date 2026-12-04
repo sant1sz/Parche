@@ -21,6 +21,19 @@ public class ConflictoException extends RuntimeException {
         return new ConflictoException("MESA_LLENA", "La mesa ya tiene " + maximo + " personas.");
     }
 
+    public static ConflictoException mesaAbierta(int numero) {
+        return new ConflictoException("MESA_ABIERTA", "La mesa " + numero + " sigue abierta. Su cuenta está en la vista de mesas.");
+    }
+
+    public static ConflictoException sinSaldo() {
+        return new ConflictoException("SIN_SALDO", "Esta mesa ya no tiene nada por cobrar.");
+    }
+
+    public static ConflictoException saldoConPagosPorConfirmar() {
+        return new ConflictoException("SALDO_CON_PAGOS_POR_CONFIRMAR",
+                "Primero confirma o marca \"No llegó\" en los pagos por confirmar.");
+    }
+
     public static ConflictoException muchosPorConfirmar(int maximo) {
         return new ConflictoException("MESA_POR_CONFIRMAR",
                 "Hay " + maximo + " personas esperando que el mesero las confirme. Pídele que confirme la mesa.");

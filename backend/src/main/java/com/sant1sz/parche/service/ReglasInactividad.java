@@ -7,7 +7,7 @@ import java.time.Instant;
 /**
  * Los tiempos sin actividad después de los cuales una sesión de mesa puede darse por abandonada.
  * "Actividad" es lo que cambia algo en la mesa ({@code sesion_mesa.ultima_actividad_en}): pedir,
- * pagar o llamar alguien confirmado, o que el mesero confirme o quite a alguien. Pasado el tiempo,
+ * cambiar el carrito, pagar o llamar alguien confirmado, o que el mesero confirme o quite a alguien. Pasado el tiempo,
  * la sesión solo queda abandonada si no tiene nada pendiente: eso lo decide {@link InactividadService}.
  * No hay tareas programadas: se evalúa cuando alguien toca la mesa.
  */

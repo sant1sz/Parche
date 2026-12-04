@@ -49,6 +49,16 @@ public class SesionMesa {
     @Column(name = "cerrada_por")
     private Long cerradaPor;
 
+    /** "Dar por perdido": cuándo, quién (el dueño) y cuánto faltaba. Solo en una sesión cerrada. */
+    @Column(name = "saldo_perdido_en")
+    private Instant saldoPerdidoEn;
+
+    @Column(name = "saldo_perdido_por")
+    private Long saldoPerdidoPor;
+
+    @Column(name = "saldo_perdido_monto")
+    private Long saldoPerdidoMonto;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "motivo_cierre", length = 20)
     private MotivoCierre motivoCierre;
@@ -120,6 +130,32 @@ public class SesionMesa {
         estado = EstadoSesion.CERRADA;
         cerradaEn = ahora;
         motivoCierre = motivo;
+    }
+
+    /** El dueño da por perdido lo que falta por cobrar de esta sesión cerrada: sale de "Saldos pendientes". */
+    public void darSaldoPorPerdido(Long idUsuario, long monto, Instant ahora) {
+        if (estado != EstadoSesion.CERRADA || saldoPerdidoEn != null || monto <= 0) {
+            throw new IllegalStateException("Solo se da por perdido el saldo de una sesión cerrada, una vez.");
+        }
+        saldoPerdidoEn = ahora;
+        saldoPerdidoPor = Objects.requireNonNull(idUsuario, "Falta quién lo da por perdido.");
+        saldoPerdidoMonto = monto;
+    }
+
+    public boolean saldoPerdido() {
+        return saldoPerdidoEn != null;
+    }
+
+    public Instant getSaldoPerdidoEn() {
+        return saldoPerdidoEn;
+    }
+
+    public Long getSaldoPerdidoPor() {
+        return saldoPerdidoPor;
+    }
+
+    public Long getSaldoPerdidoMonto() {
+        return saldoPerdidoMonto;
     }
 
     public boolean activa() {

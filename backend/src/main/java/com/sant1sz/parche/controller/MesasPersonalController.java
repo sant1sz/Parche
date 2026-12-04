@@ -101,13 +101,17 @@ public class MesasPersonalController {
         return mesas.listar(usuario);
     }
 
-    /** Confirma que estas personas están en la mesa: sus pedidos empiezan a llegar a la cocina. */
+    /**
+     * Confirma que estas personas están en la mesa: sus pedidos empiezan a llegar a la cocina. En una mesa
+     * que lleva más de 2 horas sin actividad y tiene algo pendiente responde 409 (PENDIENTES_DE_ANTES),
+     * salvo que el mesero ya lo haya revisado ({@code revisado}).
+     */
     @PostMapping("/sesiones/{idSesion}/confirmar")
     public MesaPersonalResponse confirmar(
             @AuthenticationPrincipal UsuarioAutenticado usuario,
             @PathVariable Long idSesion,
             @Valid @RequestBody ConfirmarComensalesRequest solicitud) {
-        return mesas.confirmar(usuario, idSesion, solicitud.comensales());
+        return mesas.confirmar(usuario, idSesion, solicitud.comensales(), Boolean.TRUE.equals(solicitud.revisado()));
     }
 
     /**

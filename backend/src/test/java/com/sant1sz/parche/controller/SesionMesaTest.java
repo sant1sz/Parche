@@ -257,16 +257,20 @@ class SesionMesaTest extends IntegracionTest {
         }
 
         @Test
-        @DisplayName("en una mesa con alguien confirmado, quien entra cuenta como actividad")
-        void ingresoEsActividad() throws Exception {
+        @DisplayName("quien entra no cuenta como actividad (así no borra la marca \"revisar\"); cuando el mesero lo confirma, sí")
+        void ingresoNoEsActividad() throws Exception {
             MvcResult ana = unirse(MESA_1, "Ana").andReturn();
             long sesion = idSesion(ana);
-            pedirConfirmacion(sesionDemo(UsuariosDemo.CORREO_MESERO), sesion, idYo(ana));
+            Cookie mesero = sesionDemo(UsuariosDemo.CORREO_MESERO);
+            pedirConfirmacion(mesero, sesion, idYo(ana));
             reloj.avanzar(Duration.ofMinutes(170));
-            unirse(MESA_1, "Beto");
+            MvcResult beto = unirse(MESA_1, "Beto").andReturn();
+            mockMvc.perform(get("/api/personal/mesas").with(con(mesero)))
+                    .andExpect(jsonPath("$[?(@.idSesion == %d)].revisar".formatted(sesion)).value(org.hamcrest.Matchers.contains(true)));
+            pedirConfirmacion(mesero, sesion, idYo(beto)).andExpect(status().isOk());
             reloj.avanzar(Duration.ofMinutes(20));
             assertThat(idSesion(unirse(MESA_1, "Caro").andReturn()))
-                    .as("3 h 10 min desde que se confirmó, pero solo 20 min desde el último ingreso")
+                    .as("3 h 10 min desde que se confirmó a Ana, pero solo 20 min desde que se confirmó a Beto")
                     .isEqualTo(sesion);
         }
 
@@ -303,7 +307,13 @@ class SesionMesaTest extends IntegracionTest {
             // Quien escanea entra a la misma sesión: el consumo sin pagar no queda en una sesión que nadie ve.
             MvcResult beto = unirse(MESA_1, "Beto").andExpect(status().isOk()).andReturn();
             assertThat(idSesion(beto)).isEqualTo(sesion);
-            pedirConfirmacion(mesero, sesion, idYo(beto)).andExpect(status().isOk());
+            // Al confirmarla, el mesero ve los pendientes de antes; "Es el mismo grupo" la confirma.
+            pedirConfirmacion(mesero, sesion, idYo(beto)).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.codigo").value("PENDIENTES_DE_ANTES"));
+            mockMvc.perform(post("/api/personal/sesiones/{id}/confirmar", sesion).with(con(mesero))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"comensales\": [%d], \"revisado\": true}".formatted(idYo(beto))))
+                    .andExpect(status().isOk());
             assertThat(jdbc.queryForObject("select estado from sesion_mesa where id = ?", String.class, sesion)).isEqualTo("ABIERTA");
         }
 

@@ -111,7 +111,7 @@ public class LlamadoService {
             }
         }
         llamados.save(new Llamado(comensal, motivo, ahora));
-        // Como al entrar: lo que hace alguien sin confirmar no mantiene viva la sesión.
+        // Como en el carrito: lo que hace alguien sin confirmar no mantiene viva la sesión.
         if (comensal.confirmado()) {
             sesion.registrarActividad(ahora);
         }

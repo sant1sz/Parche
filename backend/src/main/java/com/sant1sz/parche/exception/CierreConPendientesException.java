@@ -17,7 +17,11 @@ public class CierreConPendientesException extends RuntimeException {
     private final int pedidosSinEntregar;
 
     public CierreConPendientesException(List<SinPagar> sinPagar, int pagosPorConfirmar, int pedidosSinEntregar) {
-        super("La mesa tiene cosas pendientes. Revísalas o ciérrala de todos modos.");
+        this("La mesa tiene cosas pendientes. Revísalas o ciérrala de todos modos.", sinPagar, pagosPorConfirmar, pedidosSinEntregar);
+    }
+
+    protected CierreConPendientesException(String mensaje, List<SinPagar> sinPagar, int pagosPorConfirmar, int pedidosSinEntregar) {
+        super(mensaje);
         this.sinPagar = List.copyOf(sinPagar);
         this.pagosPorConfirmar = pagosPorConfirmar;
         this.pedidosSinEntregar = pedidosSinEntregar;
