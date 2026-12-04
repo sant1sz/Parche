@@ -118,7 +118,7 @@ export const colores = [
       "noche": "#FFD23F",
       "dia": "#FFD23F"
     },
-    "usage": "Cocina: franja del pedido nuevo (todavía nadie lo empezó). Siempre con el estado escrito encima en on-accent (13,1:1). Más amarillo y el doble de claro que accent, para no confundirlos a 2–3 m. En Día lleva un borde ink de 2 px, porque contra el fondo claro queda en 1,35:1."
+    "usage": "Cocina: franja del pedido nuevo (todavía nadie lo empezó). Mesero: franja del llamado que espera hace 2 minutos o más (\"Esperando 3 min\"). Siempre con el estado escrito encima en on-accent (13,1:1). Más amarillo y el doble de claro que accent, para no confundirlos a 2–3 m. En Día lleva un borde ink de 2 px, porque contra el fondo claro queda en 1,35:1."
   },
   {
     "name": "estado-listo",
