@@ -10,6 +10,7 @@ Decisiones tomadas para bloques futuros. Cuando un punto se implemente, se borra
   - Esa parte se cobra con "Registrar pago".
   - Para quien tiene celular pero no datos: mostrar la red Wi-Fi del negocio junto al QR de la mesa, configurable por el dueño (en `/personal/pagos` o en una página de ajustes), idealmente como QR de Wi-Fi.
 - **Bloque 10: notificaciones push (Web Push)** para los llamados al mesero y para las personas que esperan confirmación. El sonido de hoy solo suena con la vista de mesas abierta y la pantalla encendida; con el celular bloqueado en el bolsillo no suena. En iPhone, Web Push solo funciona con la app instalada en la pantalla de inicio (iOS 16.4 o más reciente).
+- **Reloj del personal:** la cocina ("hace 4 min") y los llamados del mesero ("Esperando 2 min") restan la hora del servidor de la del dispositivo; si la tablet tiene la hora corrida, esos tiempos salen corridos. Corregirlo con la diferencia entre la cabecera `Date` de la respuesta y el reloj local, igual en las dos vistas. Del lado del comensal ya se resolvió: el servidor manda segundos.
 - **Seguridad y carga (después del modo mesero y del bloque 10, antes de cualquier uso con clientes reales).**
   - Seguridad:
     - Revisión de cada endpoint como atacante: ids de otro negocio, saltarse la confirmación, montos negativos o enormes, XSS en nombres y notas, archivos disfrazados y abuso del canal en vivo.
