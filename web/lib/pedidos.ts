@@ -59,6 +59,8 @@ export type MesaComensal = {
   yoConfirmado: boolean;
   personas: PersonaMesa[];
   totalMesa: number;
+  /** Si un pago ya cubre la propia parte (avisado o confirmado por el mesero). */
+  miParte: "SIN_PAGAR" | "POR_CONFIRMAR" | "PAGADO";
 };
 
 export const menuComensal = () => pedirApi<MenuComensal>("/comensal/menu");

@@ -39,7 +39,12 @@ class GetSoloLecturaTest extends IntegracionTest {
             "/api/personal/eventos",
             "/api/cocina/eventos",
             // La pantalla de la cocina: solo lee.
-            "/api/cocina/pedidos");
+            "/api/cocina/pedidos",
+            // La cuenta y la configuración de Bre-B: solo leen (la imagen del QR también).
+            "/api/comensal/cuenta",
+            "/api/comensal/cuenta/qr",
+            "/api/negocio/pagos",
+            "/api/negocio/pagos/qr");
 
     @Autowired
     @Qualifier("requestMappingHandlerMapping")

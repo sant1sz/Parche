@@ -226,7 +226,9 @@ class CocinaTest extends IntegracionTest {
             Comensal ana = entrar(MESA_1, "Ana");
             confirmar(ana);
             long pedido = pedirCon(ana, calentado, 1, null);
-            mockMvc.perform(post("/api/personal/sesiones/{id}/cerrar", ana.sesion()).with(con(mesero)))
+            // Con consumo sin pagar y un pedido sin entregar: se cierra igual, a propósito.
+            mockMvc.perform(post("/api/personal/sesiones/{id}/cerrar", ana.sesion()).with(con(mesero))
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"forzar\": true}"))
                     .andExpect(status().isNoContent());
 
             mockMvc.perform(post("/api/personal/pedidos/{id}/cancelar", pedido).with(con(mesero)))
@@ -261,6 +263,7 @@ class CocinaTest extends IntegracionTest {
                 .andExpect(jsonPath("$[0].pedidos[0].id").value(pedido))
                 .andExpect(jsonPath("$[0].pedidos[0].estado").value("EN_PREPARACION"))
                 .andExpect(jsonPath("$[0].pedidos[0].comensal").value("Ana"))
+                .andExpect(jsonPath("$[0].pedidos[0].idComensal").value(ana.id()))
                 .andExpect(jsonPath("$[0].pedidos[0].lineas[0].cantidad").value(2))
                 .andExpect(jsonPath("$[0].pedidos[0].lineas[0].nota").value("sin chorizo"))
                 .andExpect(jsonPath("$[*].pedidos[*].estado").value(contains("EN_PREPARACION")));

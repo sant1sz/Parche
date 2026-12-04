@@ -115,6 +115,14 @@ export function InicioPersonal() {
             Abrir la cocina
           </Link>
         )}
+        {usuario.rol === "DUENO" && (
+          <Link
+            href="/personal/pagos"
+            className="flex h-14 w-full items-center justify-center rounded-lg bg-surface px-4 text-label text-ink md:w-auto"
+          >
+            Bre-B
+          </Link>
+        )}
         <button
           type="button"
           onClick={() => void cerrarSesion()}

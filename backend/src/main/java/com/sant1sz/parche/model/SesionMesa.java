@@ -76,6 +76,16 @@ public class SesionMesa {
         ultimaActividadEn = ahora;
     }
 
+    /** El mesero reabre la cuenta: la mesa vuelve a poder pedir (quien ya está cubierto, no). */
+    public void reabrirCuenta(Instant ahora) {
+        if (estado != EstadoSesion.CUENTA_PEDIDA) {
+            throw new IllegalStateException("Solo se reabre una cuenta pedida.");
+        }
+        estado = EstadoSesion.ABIERTA;
+        cuentaPedidaEn = null;
+        ultimaActividadEn = ahora;
+    }
+
     /** Una persona del personal cierra la mesa. */
     public void cerrar(Long idUsuario, Instant ahora) {
         Objects.requireNonNull(idUsuario, "Falta quién cierra la mesa.");

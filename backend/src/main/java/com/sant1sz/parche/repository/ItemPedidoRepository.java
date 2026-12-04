@@ -12,6 +12,9 @@ public interface ItemPedidoRepository extends JpaRepository<ItemPedido, Long> {
 
     List<ItemPedido> findByIdSesionOrderByIdAsc(Long idSesion);
 
+    /** Los ítems ya enviados (con pedido) de estas sesiones, en orden. */
+    List<ItemPedido> findByIdSesionInAndIdPedidoIsNotNullOrderByIdAsc(Collection<Long> idsSesion);
+
     /** El carrito de un comensal: sus ítems sin pedido. */
     List<ItemPedido> findByIdComensalAndIdPedidoIsNullOrderByIdAsc(Long idComensal);
 

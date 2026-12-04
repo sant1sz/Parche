@@ -70,7 +70,7 @@ El usuario trabaja en Windows con VS Code. Da los comandos para PowerShell cuand
 - **Base de datos:** nunca cambiar el esquema a mano ni con `ddl-auto=update`. Cada cambio es una migración nueva `V{n}__descripcion.sql`. No editar migraciones ya aplicadas.
 - **Dinero:** montos en pesos colombianos como enteros (`long` o `BIGINT`), sin decimales.
 - **Credenciales:** solo en variables de entorno. Mantener `.env.example` al día. Nunca escribir contraseñas, tokens ni claves en el código ni en los commits.
-- **Git:** una rama por función (`feat/...`, `fix/...`), pull request a `main`. Mensajes de commit en español, en imperativo. Cada fase cierra con una etiqueta (`v0.1`, `v0.2`, ...).
+- **Git:** una rama por función (`feat/...`, `fix/...`), pull request a `main`. La corrección de una prueba inestable puede ir en la rama del bloque en curso, en su propio commit, si es de pocas líneas. Mensajes de commit en español, en imperativo. Cada fase cierra con una etiqueta (`v0.1`, `v0.2`, ...).
 - **Commits sin atribución de IA:** no agregar `Co-Authored-By` ni ninguna mención a Claude o a herramientas de IA en commits, pull requests ni archivos.
 - **No hacer `git push`** ni crear pull requests sin que el usuario lo pida.
 

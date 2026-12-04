@@ -1,11 +1,14 @@
 package com.sant1sz.parche.controller;
 
 import com.sant1sz.parche.config.UsuarioAutenticado;
+import com.sant1sz.parche.dto.CerrarMesaRequest;
 import com.sant1sz.parche.dto.ConfirmarComensalesRequest;
 import com.sant1sz.parche.dto.MesaPersonalResponse;
+import com.sant1sz.parche.dto.PagoRequest;
 import com.sant1sz.parche.dto.RetirarComensalRequest;
 import com.sant1sz.parche.model.Pedido;
 import com.sant1sz.parche.service.CocinaService;
+import com.sant1sz.parche.service.CuentaService;
 import com.sant1sz.parche.service.MesasPersonalService;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -27,10 +30,41 @@ public class MesasPersonalController {
 
     private final MesasPersonalService mesas;
     private final CocinaService cocina;
+    private final CuentaService cuentas;
 
-    public MesasPersonalController(MesasPersonalService mesas, CocinaService cocina) {
+    public MesasPersonalController(MesasPersonalService mesas, CocinaService cocina, CuentaService cuentas) {
         this.mesas = mesas;
         this.cocina = cocina;
+        this.cuentas = cuentas;
+    }
+
+    /** El mesero recibió el dinero de un pago avisado. Responde la mesa actualizada. */
+    @PostMapping("/pagos/{idPago}/confirmar")
+    public MesaPersonalResponse confirmarPago(@AuthenticationPrincipal UsuarioAutenticado usuario, @PathVariable Long idPago) {
+        return mesas.mesa(usuario, cuentas.confirmar(usuario, idPago));
+    }
+
+    /** "No llegó": el pago pasa al historial y sus partes vuelven a "Sin pagar". */
+    @PostMapping("/pagos/{idPago}/rechazar")
+    public MesaPersonalResponse rechazarPago(@AuthenticationPrincipal UsuarioAutenticado usuario, @PathVariable Long idPago) {
+        return mesas.mesa(usuario, cuentas.rechazar(usuario, idPago));
+    }
+
+    /** El mesero cobra directamente unas partes: el pago queda confirmado. */
+    @PostMapping("/sesiones/{idSesion}/pagos")
+    public MesaPersonalResponse registrarPago(
+            @AuthenticationPrincipal UsuarioAutenticado usuario,
+            @PathVariable Long idSesion,
+            @Valid @RequestBody PagoRequest solicitud) {
+        cuentas.registrar(usuario, idSesion, solicitud);
+        return mesas.mesa(usuario, idSesion);
+    }
+
+    /** "Reabrir la cuenta": la mesa vuelve a poder pedir. */
+    @PostMapping("/sesiones/{idSesion}/reabrir")
+    public MesaPersonalResponse reabrir(@AuthenticationPrincipal UsuarioAutenticado usuario, @PathVariable Long idSesion) {
+        cuentas.reabrir(usuario, idSesion);
+        return mesas.mesa(usuario, idSesion);
     }
 
     /** El mesero llevó a la mesa un pedido listo. Responde la mesa actualizada. */
@@ -75,9 +109,16 @@ public class MesasPersonalController {
         return mesas.retirar(usuario, idSesion, idComensal, solicitud);
     }
 
+    /**
+     * Cierra la mesa. Con consumo sin pagar, pagos por confirmar o pedidos sin entregar responde 409
+     * (CIERRE_CON_PENDIENTES) con la lista; {@code { "forzar": true }} la cierra igual.
+     */
     @PostMapping("/sesiones/{idSesion}/cerrar")
-    public ResponseEntity<Void> cerrar(@AuthenticationPrincipal UsuarioAutenticado usuario, @PathVariable Long idSesion) {
-        mesas.cerrar(usuario, idSesion);
+    public ResponseEntity<Void> cerrar(
+            @AuthenticationPrincipal UsuarioAutenticado usuario,
+            @PathVariable Long idSesion,
+            @RequestBody(required = false) CerrarMesaRequest solicitud) {
+        mesas.cerrar(usuario, idSesion, solicitud != null && Boolean.TRUE.equals(solicitud.forzar()));
         return ResponseEntity.noContent().build();
     }
 }

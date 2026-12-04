@@ -1,6 +1,7 @@
 package com.sant1sz.parche.service;
 
 import com.sant1sz.parche.config.ComensalActual;
+import com.sant1sz.parche.dto.CuentaMesaResponse;
 import com.sant1sz.parche.dto.MenuComensalResponse;
 import com.sant1sz.parche.dto.MesaComensalResponse;
 import com.sant1sz.parche.exception.ComensalSinSesionException;
@@ -10,6 +11,7 @@ import com.sant1sz.parche.exception.ProductosNoDisponiblesException;
 import com.sant1sz.parche.exception.RecursoNoEncontradoException;
 import com.sant1sz.parche.model.Categoria;
 import com.sant1sz.parche.model.Comensal;
+import com.sant1sz.parche.model.EstadoPago;
 import com.sant1sz.parche.model.EstadoPedido;
 import com.sant1sz.parche.model.EstadoSesion;
 import com.sant1sz.parche.model.ItemPedido;
@@ -20,6 +22,8 @@ import com.sant1sz.parche.repository.CategoriaRepository;
 import com.sant1sz.parche.repository.ComensalRepository;
 import com.sant1sz.parche.repository.ItemPedidoRepository;
 import com.sant1sz.parche.repository.MesaRepository;
+import com.sant1sz.parche.repository.PagoComensalRepository;
+import com.sant1sz.parche.repository.PagoRepository;
 import com.sant1sz.parche.repository.PedidoRepository;
 import com.sant1sz.parche.repository.ProductoRepository;
 import com.sant1sz.parche.repository.SesionMesaRepository;
@@ -56,6 +60,8 @@ public class PedidosComensalService {
     private final ItemPedidoRepository items;
     private final PedidoRepository pedidos;
     private final MesaRepository mesas;
+    private final PagoComensalRepository pagosComensal;
+    private final PagoRepository pagos;
     private final ApplicationEventPublisher avisos;
     private final Clock reloj;
 
@@ -67,6 +73,8 @@ public class PedidosComensalService {
             ItemPedidoRepository items,
             PedidoRepository pedidos,
             MesaRepository mesas,
+            PagoComensalRepository pagosComensal,
+            PagoRepository pagos,
             ApplicationEventPublisher avisos,
             Clock reloj) {
         this.categorias = categorias;
@@ -76,6 +84,8 @@ public class PedidosComensalService {
         this.items = items;
         this.pedidos = pedidos;
         this.mesas = mesas;
+        this.pagosComensal = pagosComensal;
+        this.pagos = pagos;
         this.avisos = avisos;
         this.reloj = reloj;
     }
@@ -293,7 +303,18 @@ public class PedidosComensalService {
                 yo.getId(),
                 yo.confirmado(),
                 personas,
-                personas.stream().mapToLong(MesaComensalResponse.Persona::totalPedido).sum());
+                personas.stream().mapToLong(MesaComensalResponse.Persona::totalPedido).sum(),
+                miParte(yo.getId()));
+    }
+
+    /** Para el pie del menú: con la parte cubierta, no se ofrece "Pagar mi parte". */
+    private CuentaMesaResponse.EstadoParte miParte(Long idComensal) {
+        return pagosComensal.findByIdIdComensal(idComensal)
+                .flatMap(cubierto -> pagos.findById(cubierto.getIdPago()))
+                .map(pago -> pago.getEstado() == EstadoPago.CONFIRMADO
+                        ? CuentaMesaResponse.EstadoParte.PAGADO
+                        : CuentaMesaResponse.EstadoParte.POR_CONFIRMAR)
+                .orElse(CuentaMesaResponse.EstadoParte.SIN_PAGAR);
     }
 
     /** En el carrito se muestran el nombre y el precio vigentes del producto: así un cambio del menú se ve antes de pedir. */
@@ -345,6 +366,10 @@ public class PedidosComensalService {
         SesionMesa sesion = sesionActiva(actual);
         if (sesion.getEstado() != EstadoSesion.ABIERTA) {
             throw ConflictoException.cuentaPedida();
+        }
+        // Su parte ya está cubierta por un pago: lo nuevo no se podría cobrar (un pago por persona).
+        if (pagosComensal.existsByIdIdComensal(actual.idComensal())) {
+            throw ConflictoException.partePagada();
         }
         return sesion;
     }

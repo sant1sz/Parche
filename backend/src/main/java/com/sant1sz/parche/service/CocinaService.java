@@ -14,6 +14,7 @@ import com.sant1sz.parche.model.SesionMesa;
 import com.sant1sz.parche.repository.ComensalRepository;
 import com.sant1sz.parche.repository.ItemPedidoRepository;
 import com.sant1sz.parche.repository.MesaRepository;
+import com.sant1sz.parche.repository.PagoComensalRepository;
 import com.sant1sz.parche.repository.PedidoRepository;
 import com.sant1sz.parche.repository.SesionMesaRepository;
 import jakarta.persistence.EntityManager;
@@ -52,6 +53,7 @@ public class CocinaService {
     private final SesionMesaRepository sesiones;
     private final MesaRepository mesas;
     private final EntityManager em;
+    private final PagoComensalRepository pagosComensal;
     private final ApplicationEventPublisher avisos;
     private final Clock reloj;
 
@@ -62,6 +64,7 @@ public class CocinaService {
             SesionMesaRepository sesiones,
             MesaRepository mesas,
             EntityManager em,
+            PagoComensalRepository pagosComensal,
             ApplicationEventPublisher avisos,
             Clock reloj) {
         this.pedidos = pedidos;
@@ -70,6 +73,7 @@ public class CocinaService {
         this.sesiones = sesiones;
         this.mesas = mesas;
         this.em = em;
+        this.pagosComensal = pagosComensal;
         this.avisos = avisos;
         this.reloj = reloj;
     }
@@ -156,6 +160,10 @@ public class CocinaService {
         return cambiar(usuario, idPedido, (pedido, ahora) -> {
             if (!sesiones.findById(pedido.getIdSesion()).map(SesionMesa::activa).orElse(false)) {
                 throw ConflictoException.mesaCerrada();
+            }
+            // Ya está pago: cancelarlo dejaría a alguien con un cobro de más.
+            if (pagosComensal.existsByIdIdComensal(pedido.getIdComensal())) {
+                throw ConflictoException.pedidoPagado();
             }
             pasar(pedido, EstadoPedido.CANCELADO, ahora);
         });

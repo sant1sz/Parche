@@ -12,6 +12,7 @@ import java.util.List;
  * @param porConfirmar cuántos comensales esperan que el mesero confirme que están en la mesa
  * @param pedidosPorConfirmar pedidos que la cocina todavía no ve porque su comensal está sin confirmar
  * @param comensales  quienes están en la mesa (sin los retirados), en orden de llegada
+ * @param cuenta      lo consumido, lo pagado y los pagos de la mesa
  * @param pedidos     los que la cocina ve y todavía no se entregaron (recibidos, en preparación o
  *                    listos), en orden de llegada
  */
@@ -25,10 +26,12 @@ public record MesaPersonalResponse(
         int porConfirmar,
         int pedidosPorConfirmar,
         List<Comensal> comensales,
-        List<PedidoEnCocina> pedidos) {
+        List<PedidoEnCocina> pedidos,
+        CuentaMesaResponse cuenta) {
 
     /** {@code comensal}: quién lo pidió (para el mesero; la cocina no ve nombres). */
-    public record PedidoEnCocina(Long id, EstadoPedido estado, String comensal, List<LineaPedidoResponse> lineas) {
+    public record PedidoEnCocina(
+            Long id, EstadoPedido estado, Long idComensal, String comensal, List<LineaPedidoResponse> lineas) {
     }
 
     /**
