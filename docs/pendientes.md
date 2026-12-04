@@ -4,7 +4,25 @@ Decisiones tomadas para bloques futuros. Cuando un punto se implemente, se borra
 
 ## Fase 1
 
-Sin decisiones pendientes para los bloques que faltan (8: llamar al mesero; 10: PWA).
+- **Modo mesero (próximo bloque, después del 8 y antes del 10).** Para personas sin celular:
+  - El mesero agrega a una persona a la mesa con su nombre desde su vista (queda confirmada), y puede abrir una mesa sin que nadie escanee.
+  - El mesero pide por esa persona con el mismo menú; el pedido va a la cocina como cualquier otro y suma a su parte de la cuenta.
+  - Esa parte se cobra con "Registrar pago".
+  - Para quien tiene celular pero no datos: mostrar la red Wi-Fi del negocio junto al QR de la mesa, configurable por el dueño (en `/personal/pagos` o en una página de ajustes), idealmente como QR de Wi-Fi.
+- **Bloque 10: notificaciones push (Web Push)** para los llamados al mesero y para las personas que esperan confirmación. El sonido de hoy solo suena con la vista de mesas abierta y la pantalla encendida; con el celular bloqueado en el bolsillo no suena. En iPhone, Web Push solo funciona con la app instalada en la pantalla de inicio (iOS 16.4 o más reciente).
+- **Reloj del personal:** la cocina ("hace 4 min") y los llamados del mesero ("Esperando 2 min") restan la hora del servidor de la del dispositivo; si la tablet tiene la hora corrida, esos tiempos salen corridos. Corregirlo con la diferencia entre la cabecera `Date` de la respuesta y el reloj local, igual en las dos vistas. Del lado del comensal ya se resolvió: el servidor manda segundos.
+- **Seguridad y carga (después del modo mesero y del bloque 10, antes de cualquier uso con clientes reales).**
+  - Seguridad:
+    - Revisión de cada endpoint como atacante: ids de otro negocio, saltarse la confirmación, montos negativos o enormes, XSS en nombres y notas, archivos disfrazados y abuso del canal en vivo.
+    - Escaneo con OWASP ZAP contra la app corriendo.
+    - Dependencias con vulnerabilidades conocidas.
+    - Cabeceras de seguridad (CSP y las demás).
+    - Ningún secreto en el repositorio, incluido el historial.
+  - Carga:
+    - k6 con un café lleno: 20 mesas de 4 personas, más el mesero y la cocina en vivo.
+    - Después, subir la carga hasta encontrar el límite.
+    - Medir p95, errores, memoria y conexiones a la base de datos, y documentar los resultados.
+    - Repetir en la fase 5, en el servidor real.
 
 ## Fase 5 (despliegue)
 

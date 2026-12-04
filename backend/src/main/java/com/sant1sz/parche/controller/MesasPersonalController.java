@@ -9,6 +9,7 @@ import com.sant1sz.parche.dto.RetirarComensalRequest;
 import com.sant1sz.parche.model.Pedido;
 import com.sant1sz.parche.service.CocinaService;
 import com.sant1sz.parche.service.CuentaService;
+import com.sant1sz.parche.service.LlamadoService;
 import com.sant1sz.parche.service.MesasPersonalService;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -31,11 +32,25 @@ public class MesasPersonalController {
     private final MesasPersonalService mesas;
     private final CocinaService cocina;
     private final CuentaService cuentas;
+    private final LlamadoService llamados;
 
-    public MesasPersonalController(MesasPersonalService mesas, CocinaService cocina, CuentaService cuentas) {
+    public MesasPersonalController(MesasPersonalService mesas, CocinaService cocina, CuentaService cuentas, LlamadoService llamados) {
         this.mesas = mesas;
         this.cocina = cocina;
         this.cuentas = cuentas;
+        this.llamados = llamados;
+    }
+
+    /** "Voy": los demás ven quién va. Responde la mesa del llamado. */
+    @PostMapping("/llamados/{idLlamado}/voy")
+    public MesaPersonalResponse voy(@AuthenticationPrincipal UsuarioAutenticado usuario, @PathVariable Long idLlamado) {
+        return mesas.mesa(usuario, llamados.voy(usuario, idLlamado));
+    }
+
+    /** "Atendido", con o sin "Voy" antes. Responde la mesa del llamado. */
+    @PostMapping("/llamados/{idLlamado}/atendido")
+    public MesaPersonalResponse atendido(@AuthenticationPrincipal UsuarioAutenticado usuario, @PathVariable Long idLlamado) {
+        return mesas.mesa(usuario, llamados.atendido(usuario, idLlamado));
     }
 
     /** El mesero recibió el dinero de un pago avisado. Responde la mesa actualizada. */

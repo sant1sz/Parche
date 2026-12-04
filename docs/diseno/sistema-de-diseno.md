@@ -58,7 +58,7 @@ Este es un primer sistema, pequeño a propósito: colores en dos temas, tipograf
 - **Categorías:** chips de 44 px de alto, fijos arriba al hacer scroll. La fila empieza y termina con el mismo margen lateral que los productos (`space-5`), también al desplazarla o al quedar fija. El menú es una sola lista con una sección por categoría: tocar un chip lleva a su sección, y el seleccionado cambia solo al bajar. Al llegar al final de la página, el seleccionado es la última categoría, y si las últimas secciones son cortas, se recorren en orden sin saltarse ninguna. El seleccionado tiene fondo `ink` y texto `on-ink`; los demás, fondo `surface`.
 - **Producto:** nombre en `heading`; debajo, precio y quién lo pidió en `small` `ink-muted`. A la derecha, el botón de agregar (`surface`) o la cantidad con el color de quien lo pidió.
 - **Producto agotado:** nombre en `ink-muted` y "Agotado", sin botón.
-- **Pie:** total de la mesa en `small`; botón "La mesa" (`surface`); botón de ícono para llamar al mesero (`surface`, cuando exista); y "Pedir" en `accent` con el total del carrito propio. Respeta el área segura del iPhone (`env(safe-area-inset-bottom)`).
+- **Pie:** total de la mesa en `small`; botón "La mesa" (`surface`); botón de ícono para llamar al mesero (la campana, `surface`, 56 px; ver "Llamar al mesero"); y "Pedir" en `accent` con el total del carrito propio. Respeta el área segura del iPhone (`env(safe-area-inset-bottom)`).
 
 ## La cuenta y el pago
 
@@ -71,6 +71,18 @@ Este es un primer sistema, pequeño a propósito: colores en dos temas, tipograf
 - **Bre-B.** La llave en `heading` con "Copiar" (`surface`) y el titular en `small`; la imagen del QR, de hasta 240 px, con `radius-md`. En la demo, un ejemplo con "Demo: no es una llave real." y sin "Copiar".
 - **Mesero.** En cada mesa, "Cuenta": lo que falta y, en `small` `ink-muted`, el consumo separado de las propinas ("Consumo $43.000. Pagado $25.000. Por confirmar $18.000. Propinas $2.500, más $1.800 por confirmar." o "Propinas por confirmar $1.800."); cada pago muestra lo que recibió el mesero con la propina aparte ("$27.500, incluye $2.500 de propina"); cada parte con su estado escrito; cada pago por confirmar con quién avisó, el método, el monto, la propina y a quiénes cubre, con "Confirmar" (`ink`) y "No llegó" (`surface`, con segunda confirmación). "Registrar pago" en `surface`, y con la cuenta pedida, "Reabrir la cuenta". Los pagos rechazados quedan a la vista en `small` `ink-muted`.
 - **Cerrar con pendientes.** Si la vista ya sabe que hay algo pendiente, el primer toque en "Cerrar mesa" muestra la lista (quién falta por pagar y cuánto, pagos por confirmar, pedidos sin entregar); si no, la confirmación de siempre, y si el servidor encuentra pendientes al cerrar, la lista aparece entonces. La opción segura, "Cancelar", es la destacada (`ink` con `on-ink`) y va primero; "Cerrar de todos modos" va como texto `danger` con ícono, sin relleno y en una sola línea.
+
+## Llamar al mesero
+
+- **Comensal.** La campana del pie (`surface`, `aria-label="Llamar al mesero"`) abre una hoja corta: "¿Qué necesitas?" con tres opciones opcionales, ninguna marcada ("Una pregunta", "Cubiertos o servilletas", "Otro"), y "Llamar al mesero" en `ink` con `on-ink`. Nunca `accent`: no compite con "Pedir" ni con "Pagar mi parte".
+- **Estado en el pie**, en la misma línea de estado de la parte propia, en `small` con ícono: "Llamaste al mesero" → "El mesero viene en camino" → "Atendido" (este último, durante 2 minutos). Con un llamado activo, la campana lleva un punto `ink` y su `aria-label` dice el estado.
+- **Tocar otra vez** abre la hoja con el estado: "Ya no lo necesito" (`surface`) y, después de 3 minutos sin respuesta, "Recordar al mesero" (`ink`).
+- **Después de "Ya no lo necesito"** hay que esperar 30 s para volver a llamar (después de "Atendido", no). La hoja lo muestra antes de tocar: "Llamar al mesero" desactivado y, encima, "Podrás llamar de nuevo en 25 s" con cuenta regresiva, en `small` `ink-muted`, sin ícono: la espera no es un error. Al llegar a 0, el botón se activa solo.
+- **Los errores al llamar** (un límite, la red, el servidor) se ven dentro de la hoja, encima del botón, en `danger` con ícono; nunca en el pie, que queda detrás de la hoja.
+- **Mesero.** "Llamados" va arriba de las mesas, solo si hay alguno activo, del más antiguo al más nuevo. Cada llamado: "Mesa 6" en `heading`, quién llama y el motivo en `body` ("Ana: Una pregunta", con "(sin confirmar)" en `ink-muted` si aplica) y cuánto lleva en `small` ("ahora", "3 min"). "Voy" en `ink` es la acción principal del llamado; "Atendido" en `surface`. Después de "Voy": "Va Carlos" en `small` y solo "Atendido".
+- **Esperando.** Un llamado que lleva 2 minutos o más sin "Voy" muestra arriba la franja `estado-nuevo` de la cocina, con el texto escrito encima en `on-accent`: "Esperando 3 min". Nunca el color solo.
+- **Sonido.** Mientras el audio no esté activo, arriba de la vista: "Activa el sonido para oír los llamados. Solo suena con esta vista abierta y la pantalla encendida." con "Activar sonido" (`ink`). El título de la pestaña lleva la cuenta: "(2) Llamados · Mesas abiertas".
+- En la tarjeta de la mesa, quien llamó aparece en `small`: "Ana llamó".
 
 ## Acciones en listas del personal
 

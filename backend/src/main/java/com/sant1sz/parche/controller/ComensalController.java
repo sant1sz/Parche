@@ -4,6 +4,7 @@ import com.sant1sz.parche.config.ComensalActual;
 import com.sant1sz.parche.dto.CambiarItemRequest;
 import com.sant1sz.parche.dto.CuentaComensalResponse;
 import com.sant1sz.parche.dto.ItemCarritoRequest;
+import com.sant1sz.parche.dto.LlamadoRequest;
 import com.sant1sz.parche.dto.MenuComensalResponse;
 import com.sant1sz.parche.dto.MesaComensalResponse;
 import com.sant1sz.parche.dto.PagoRequest;
@@ -11,6 +12,7 @@ import com.sant1sz.parche.dto.SesionComensalResponse;
 import com.sant1sz.parche.model.QrPago;
 import com.sant1sz.parche.service.CookiesComensal;
 import com.sant1sz.parche.service.CuentaService;
+import com.sant1sz.parche.service.LlamadoService;
 import com.sant1sz.parche.service.MesaService;
 import com.sant1sz.parche.service.PedidosComensalService;
 import com.sant1sz.parche.service.TiempoRealService;
@@ -39,18 +41,42 @@ public class ComensalController {
     private final CookiesComensal cookies;
     private final TiempoRealService tiempoReal;
     private final CuentaService cuentas;
+    private final LlamadoService llamados;
 
     public ComensalController(
             MesaService mesaService,
             PedidosComensalService pedidos,
             CookiesComensal cookies,
             TiempoRealService tiempoReal,
-            CuentaService cuentas) {
+            CuentaService cuentas,
+            LlamadoService llamados) {
         this.mesaService = mesaService;
         this.pedidos = pedidos;
         this.cookies = cookies;
         this.tiempoReal = tiempoReal;
         this.cuentas = cuentas;
+        this.llamados = llamados;
+    }
+
+    /** Llama al mesero, con un motivo opcional. Con un llamado activo no crea otro. Responde la mesa. */
+    @PostMapping("/llamados")
+    public MesaComensalResponse llamar(ComensalActual comensal, @RequestBody(required = false) LlamadoRequest solicitud) {
+        llamados.llamar(comensal, solicitud == null ? null : solicitud.motivo());
+        return pedidos.mesa(comensal);
+    }
+
+    /** "Ya no lo necesito". */
+    @PostMapping("/llamados/cancelar")
+    public MesaComensalResponse cancelarLlamado(ComensalActual comensal) {
+        llamados.cancelar(comensal);
+        return pedidos.mesa(comensal);
+    }
+
+    /** "Recordar al mesero": vuelve a sonar, si nadie ha dicho "Voy" en los últimos minutos. */
+    @PostMapping("/llamados/recordar")
+    public MesaComensalResponse recordarLlamado(ComensalActual comensal) {
+        llamados.recordar(comensal);
+        return pedidos.mesa(comensal);
     }
 
     /** La cuenta de la mesa: la parte de cada persona, quién pagó qué y cómo pagar. */

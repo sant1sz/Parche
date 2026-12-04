@@ -1,4 +1,5 @@
 import { pedirApi } from "@/lib/api";
+import type { LlamadoMesa } from "@/lib/llamado";
 import type { Tema } from "@/lib/tokens";
 
 // Mesa, comensales y sesión. El token del comensal vive en una cookie httpOnly (parche_comensal):
@@ -45,6 +46,8 @@ export type MesaPersonal = {
   /** Pedidos que la cocina ve y todavía no se entregaron, en orden de llegada. */
   pedidos: PedidoEnCocina[];
   cuenta: CuentaMesa;
+  /** Llamados al mesero sin resolver, del más antiguo al más nuevo. */
+  llamados: LlamadoMesa[];
 };
 
 /** La cuenta de la mesa vista por el mesero (lib/cuenta.ts tiene la del comensal). Montos en pesos. */

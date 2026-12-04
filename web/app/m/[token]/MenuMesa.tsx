@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleAlert, CircleCheck, Clock, Minus, Plus, ReceiptText } from "lucide-react";
+import { Bell, CircleAlert, CircleCheck, Clock, Minus, Plus, ReceiptText } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Avatar, colorRelativo, type ColorComensal } from "@/components/Avatar";
 import { Hoja } from "@/components/Hoja";
@@ -13,6 +13,10 @@ import { seccionActiva } from "@/lib/seccion-activa";
 import { type Comprobacion } from "@/lib/en-vivo";
 import { useEnVivo } from "@/lib/use-en-vivo";
 import { HojaCuenta } from "./HojaCuenta";
+import { HojaLlamado } from "./HojaLlamado";
+import { IconoDelLlamado } from "./IconoDelLlamado";
+import { cancelarLlamado, llamarAlMesero, recordarLlamado } from "@/lib/llamado";
+import { estadoDelLlamado, llamadoActivo } from "@/lib/llamado-logica";
 import {
   agregarAlCarrito,
   cambiarItem,
@@ -36,7 +40,8 @@ type Hojas =
   | { tipo: "producto"; producto: ProductoMenu; item?: ItemMesa }
   | { tipo: "pedido" }
   | { tipo: "mesa" }
-  | { tipo: "cuenta" };
+  | { tipo: "cuenta" }
+  | { tipo: "llamado" };
 
 type Aviso = { texto: string; error: boolean } | null;
 
@@ -54,6 +59,8 @@ export function MenuMesa({ negocio, numeroMesa, alTerminar, alSalir }: Props) {
   const [menu, setMenu] = useState<MenuComensal | null>(null);
   const [mesa, setMesa] = useState<MesaComensal | null>(null);
   const [hoja, setHoja] = useState<Hojas>(null);
+  // El error de la hoja de la campana: se muestra dentro de ella.
+  const [errorLlamado, setErrorLlamado] = useState<string | null>(null);
   const [aviso, setAviso] = useState<Aviso>(null);
   const [ocupado, setOcupado] = useState(false);
   const [sinCarga, setSinCarga] = useState(false);
@@ -144,6 +151,35 @@ export function MenuMesa({ negocio, numeroMesa, alTerminar, alSalir }: Props) {
     const t = window.setTimeout(() => setAviso(null), 6000);
     return () => window.clearTimeout(t);
   }, [aviso]);
+
+  /**
+   * Llamar, recordar o cancelar desde la hoja de la campana. Los errores se ven en la hoja, junto al
+   * botón (no en el pie, que queda detrás). Si el servidor pide esperar (LLAMADO_RECIENTE), no es un
+   * error: se trae la mesa y la hoja muestra la cuenta regresiva.
+   */
+  async function hacerEnLaHoja(accion: () => Promise<MesaComensal>, exito?: string) {
+    setOcupado(true);
+    setErrorLlamado(null);
+    cambios.current++;
+    try {
+      const nueva = await accion();
+      cambios.current++;
+      setMesa(nueva);
+      setHoja(null);
+      if (exito) setAviso({ texto: exito, error: false });
+    } catch (e) {
+      if (e instanceof ErrorApi && e.status === 401) {
+        terminar.current(e);
+        return;
+      }
+      if (e instanceof ErrorApi && e.status === 409) void cargarMesa();
+      if (!(e instanceof ErrorApi && e.codigo === "LLAMADO_RECIENTE")) {
+        setErrorLlamado(e instanceof ErrorApi ? e.message : "No pudimos llamar al mesero. Revisa tu conexión e intenta de nuevo.");
+      }
+    } finally {
+      setOcupado(false);
+    }
+  }
 
   async function hacer(accion: () => Promise<MesaComensal>, exito?: string) {
     setOcupado(true);
@@ -270,6 +306,12 @@ export function MenuMesa({ negocio, numeroMesa, alTerminar, alSalir }: Props) {
               {mesa.miParte === "PAGADO" ? "Tu parte está paga" : "Tu pago está por confirmar"}
             </p>
           )}
+          {mesa.miLlamado && (
+            <p className="flex items-center gap-2 text-small text-ink">
+              <IconoDelLlamado estado={mesa.miLlamado.estado} tamano={18} />
+              {estadoDelLlamado(mesa.miLlamado)}
+            </p>
+          )}
           <div className="flex gap-3">
             <button
               type="button"
@@ -277,6 +319,21 @@ export function MenuMesa({ negocio, numeroMesa, alTerminar, alSalir }: Props) {
               className={`h-14 rounded-lg bg-surface px-4 text-label text-ink ${yo.carrito.length > 0 && abierta && !cubierta ? "shrink-0" : "flex-1"}`}
             >
               La mesa
+            </button>
+            {/* Llamar al mesero: secundario, sin accent (docs/diseno, "Llamar al mesero"). */}
+            <button
+              type="button"
+              onClick={() => {
+                setErrorLlamado(null);
+                setHoja({ tipo: "llamado" });
+              }}
+              aria-label={llamadoActivo(mesa.miLlamado) ? `Llamar al mesero. ${estadoDelLlamado(mesa.miLlamado)}` : "Llamar al mesero"}
+              className="relative flex size-14 shrink-0 items-center justify-center rounded-lg bg-surface text-ink"
+            >
+              <Bell size={22} strokeWidth={2} aria-hidden="true" />
+              {llamadoActivo(mesa.miLlamado) && (
+                <span aria-hidden="true" className="absolute top-2.5 right-2.5 size-2.5 rounded-full bg-ink" />
+              )}
             </button>
             {cubierta ? (
               // Con la parte cubierta no se ofrece pagar; las partes de otros se cubren desde la cuenta.
@@ -309,6 +366,23 @@ export function MenuMesa({ negocio, numeroMesa, alTerminar, alSalir }: Props) {
           </div>
         </div>
       </footer>
+
+      {hoja?.tipo === "llamado" && (
+        <HojaLlamado
+          llamado={mesa.miLlamado}
+          segundosParaLlamar={mesa.segundosParaLlamar}
+          version={mesa}
+          ocupado={ocupado}
+          error={errorLlamado}
+          alCerrar={() => {
+            setErrorLlamado(null);
+            setHoja(null);
+          }}
+          alLlamar={(motivo) => void hacerEnLaHoja(() => llamarAlMesero(motivo))}
+          alRecordar={() => void hacerEnLaHoja(() => recordarLlamado(), "Le recordamos al mesero.")}
+          alCancelar={() => void hacerEnLaHoja(() => cancelarLlamado())}
+        />
+      )}
 
       {hoja?.tipo === "producto" && (
         <HojaProducto

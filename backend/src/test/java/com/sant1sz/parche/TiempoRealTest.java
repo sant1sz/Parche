@@ -99,6 +99,7 @@ class TiempoRealTest {
     void borrarLoCreado() throws Exception {
         abiertos.forEach(ClienteSse::close);
         reloj.reiniciar();
+        jdbc.update("delete from llamado");
         jdbc.update("delete from pago_rechazado");
         jdbc.update("delete from pago");
         jdbc.update("delete from item_pedido");
@@ -273,6 +274,35 @@ class TiempoRealTest {
             long pago = jdbc.queryForObject("select id from pago where id_comensal_pagador = ?", Long.class, idAna);
             assertThat(post("/api/personal/pagos/%d/confirmar".formatted(pago), cookieMesero, "")).isEqualTo(200);
             beto.esperar(TiempoRealService.EVENTO_MESA, PRONTO);
+        }
+
+        @Test
+        @DisplayName("un llamado al mesero, \"Voy\" y \"Atendido\" avisan a la mesa y al personal; ni a la cocina ni a otra mesa")
+        void llamados() throws Exception {
+            String cookieMesero = ingresar(UsuariosDemo.CORREO_MESERO);
+            String ana = unirse(MESA_1, "Ana");
+            ClienteSse anaEnVivo = conectado("/api/comensal/eventos", ana);
+            ClienteSse otraMesa = conectado("/api/comensal/eventos", unirse(MESA_2, "Caro"));
+            ClienteSse mesero = conectado("/api/personal/eventos", cookieMesero);
+            ClienteSse cocina = conectado("/api/cocina/eventos", ingresar(UsuariosDemo.CORREO_COCINA));
+            OtroNegocio otro = otroNegocio();
+            ClienteSse meseroAjeno = conectado("/api/personal/eventos", ingresar(otro.correoMesero()));
+            vaciar(anaEnVivo, otraMesa, mesero, cocina, meseroAjeno);
+
+            assertThat(post("/api/comensal/llamados", ana, "{\"motivo\": \"PREGUNTA\"}")).isEqualTo(200);
+            assertThat(mesero.esperar(TiempoRealService.EVENTO_MESAS, PRONTO).datos()).isEqualTo("{\"idSesion\":" + sesionDe(MESA_1) + "}");
+            anaEnVivo.esperar(TiempoRealService.EVENTO_MESA, PRONTO);
+
+            long llamado = jdbc.queryForObject("select id from llamado", Long.class);
+            assertThat(post("/api/personal/llamados/%d/voy".formatted(llamado), cookieMesero, "")).isEqualTo(200);
+            anaEnVivo.esperar(TiempoRealService.EVENTO_MESA, PRONTO);
+            assertThat(post("/api/personal/llamados/%d/atendido".formatted(llamado), cookieMesero, "")).isEqualTo(200);
+            anaEnVivo.esperar(TiempoRealService.EVENTO_MESA, PRONTO);
+            mesero.esperar(TiempoRealService.EVENTO_MESAS, PRONTO);
+
+            otraMesa.sinEvento(TiempoRealService.EVENTO_MESA, UN_RATO);
+            cocina.sinEvento(TiempoRealService.EVENTO_PEDIDOS, Duration.ZERO);
+            meseroAjeno.sinEvento(TiempoRealService.EVENTO_MESAS, Duration.ZERO);
         }
 
         @Test

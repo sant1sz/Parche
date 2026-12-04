@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, CircleAlert, Clock, TriangleAlert } from "lucide-react";
+import { ArrowLeft, BellRing, CircleAlert, Clock, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Avatar, colorFijo } from "@/components/Avatar";
@@ -21,6 +21,9 @@ import {
 } from "@/lib/mesa";
 import { formatearPesos } from "@/lib/formato";
 import { CuentaDeMesa } from "./CuentaDeMesa";
+import { AvisoDeSonido, ListaDeLlamados } from "./Llamados";
+import { avisosDe, avisosNuevos, llamadosOrdenados, tituloDeMesas } from "@/lib/llamado-logica";
+import { activarTimbre, sonarLlamado, timbreActivo } from "@/lib/timbre";
 import { pendientesConocidos } from "@/lib/cuenta-logica";
 import { type EstadoEnVivo } from "@/lib/en-vivo";
 import { NotaItem } from "@/components/NotaItem";
@@ -53,6 +56,10 @@ export function MesasAbiertas() {
   const version = useRef(0);
   // La sesión terminó (401: se va al ingreso) o no tiene permiso (403): no hay más que actualizar.
   const terminada = useRef(false);
+  // Llamados al mesero: si el audio está activo, la hora para "Esperando 3 min" y lo que ya sonó.
+  const [sonido, setSonido] = useState(false);
+  const [ahora, setAhora] = useState(0);
+  const avisosConocidos = useRef<Map<number, string> | null>(null);
 
   /** Trae las mesas. Devuelve las nuevas, o null si no se pudo. */
   const cargar = useCallback(async (): Promise<MesaPersonal[] | null> => {
@@ -106,6 +113,42 @@ export function MesasAbiertas() {
     }, enVivo === "en-vivo" ? CADA_EN_VIVO : CADA);
     return () => window.clearInterval(intervalo);
   }, [enVivo, cargar]);
+
+  const mesasListas = estado.tipo === "listo" ? estado.mesas : null;
+  const llamados = mesasListas ? llamadosOrdenados(mesasListas) : [];
+
+  // Suena con cada llamado nuevo y con cada "Recordar" (no al cargar la primera vez), y el título de la
+  // pestaña lleva la cuenta. Solo con la vista abierta y la pantalla encendida (docs/pendientes.md: Web Push).
+  // Al salir de la vista, la pestaña vuelve a su título (sin "(2) Llamados").
+  useEffect(() => {
+    const titulo = document.title;
+    return () => {
+      document.title = titulo;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!mesasListas) return;
+    const todos = llamadosOrdenados(mesasListas);
+    if (avisosNuevos(avisosConocidos.current, todos) > 0) sonarLlamado();
+    avisosConocidos.current = avisosDe(todos);
+    document.title = tituloDeMesas(todos.length);
+  }, [mesasListas]);
+
+  // La hora para "Esperando 3 min", cada 15 s. Al volver a la pestaña, el sistema pudo suspender el audio.
+  useEffect(() => {
+    const tic = () => {
+      setAhora(Date.now());
+      setSonido(timbreActivo());
+    };
+    tic();
+    const intervalo = window.setInterval(tic, 15_000);
+    document.addEventListener("visibilitychange", tic);
+    return () => {
+      window.clearInterval(intervalo);
+      document.removeEventListener("visibilitychange", tic);
+    };
+  }, []);
 
   const reemplazar = (mesa: MesaPersonal) => {
     version.current += 1;
@@ -162,6 +205,10 @@ export function MesasAbiertas() {
             {TEXTO_EN_VIVO[enVivo]}
           </p>
         </div>
+
+        {!sonido && <AvisoDeSonido alActivar={() => void activarTimbre().then(setSonido)} />}
+
+        <ListaDeLlamados llamados={llamados} ahora={ahora} alCambiar={reemplazar} alRecargar={cargar} />
 
         {estado.sinActualizar && (
           <p role="status" className="flex items-start gap-3 text-body text-danger">
@@ -296,6 +343,15 @@ function TarjetaMesa({
         <span>Se abrió {hace(mesa.abiertaEn)}</span>
         <span>Última actividad {hace(mesa.ultimaActividadEn)}</span>
       </div>
+
+      {mesa.llamados.length > 0 && (
+        <p className="flex items-start gap-3 text-small">
+          <BellRing size={18} strokeWidth={2} aria-hidden="true" className="mt-0.5 shrink-0" />
+          {mesa.llamados.length === 1
+            ? `${mesa.llamados[0].comensal} llamó.`
+            : `${mesa.llamados.slice(0, -1).map((l) => l.comensal).join(", ")} y ${mesa.llamados.at(-1)!.comensal} llamaron.`}
+        </p>
+      )}
 
       {mesa.pedidosPorConfirmar > 0 && (
         <p className="flex items-start gap-3 text-body">

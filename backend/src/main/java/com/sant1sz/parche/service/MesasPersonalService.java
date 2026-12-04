@@ -49,6 +49,7 @@ public class MesasPersonalService {
     private final ItemPedidoRepository items;
     private final EntityManager em;
     private final CuentaService cuentas;
+    private final LlamadoService llamados;
     private final ApplicationEventPublisher avisos;
     private final Clock reloj;
 
@@ -60,6 +61,7 @@ public class MesasPersonalService {
             ItemPedidoRepository items,
             EntityManager em,
             CuentaService cuentas,
+            LlamadoService llamados,
             ApplicationEventPublisher avisos,
             Clock reloj) {
         this.sesiones = sesiones;
@@ -69,6 +71,7 @@ public class MesasPersonalService {
         this.items = items;
         this.em = em;
         this.cuentas = cuentas;
+        this.llamados = llamados;
         this.avisos = avisos;
         this.reloj = reloj;
     }
@@ -102,6 +105,8 @@ public class MesasPersonalService {
         Map<Long, Totales> totales = totales(usuario, activas.stream().map(SesionMesa::getId).toList());
         Map<Long, List<MesaPersonalResponse.PedidoEnCocina>> enCocina = enCocina(activas.stream().map(SesionMesa::getId).toList());
         Map<Long, CuentaMesaResponse> cuentasPorSesion = cuentas.cuentasDeMesas(activas.stream().map(SesionMesa::getId).toList());
+        Map<Long, List<MesaPersonalResponse.Llamado>> llamadosPorSesion =
+                llamados.activosDeMesas(activas.stream().map(SesionMesa::getId).toList());
         return activas.stream()
                 .map(s -> respuesta(
                         s,
@@ -111,6 +116,7 @@ public class MesasPersonalService {
                         totales,
                         enCocina.getOrDefault(s.getId(), List.of()),
                         cuentasPorSesion.get(s.getId()),
+                        llamadosPorSesion.getOrDefault(s.getId(), List.of()),
                         ahora))
                 .toList();
     }
@@ -146,6 +152,7 @@ public class MesasPersonalService {
         }
         Instant ahora = reloj.instant();
         pedidos.forEach(id -> deLaSesion.get(id).confirmar(usuario.id(), ahora));
+        llamados.personasConfirmadas(pedidos);
         sesion.registrarActividad(ahora);
         avisos.publishEvent(new AvisoTiempoReal.CambioEnMesa(sesion.getIdNegocio(), sesion.getId()));
         // Sus pedidos retenidos llegan ahora a la cocina.
@@ -183,6 +190,7 @@ public class MesasPersonalService {
         // Lo que tenía en el carrito sin enviar se descarta: no llega a la cocina ni a la cuenta.
         items.deleteAll(items.findByIdComensalAndIdPedidoIsNullOrderByIdAsc(comensal.getId()));
         comensal.retirar(usuario.id(), ahora);
+        llamados.descartarDe(comensal, ahora);
         sesion.registrarActividad(ahora);
         avisos.publishEvent(new AvisoTiempoReal.LugarTerminado(sesion.getIdNegocio(), sesion.getId(), comensal.getId()));
         avisos.publishEvent(new AvisoTiempoReal.CambioEnMesa(sesion.getIdNegocio(), sesion.getId()));
@@ -200,7 +208,10 @@ public class MesasPersonalService {
         if (!forzar) {
             cuentas.revisarCierre(sesion.getId());
         }
-        sesion.cerrar(usuario.id(), reloj.instant());
+        Instant ahora = reloj.instant();
+        // Los llamados sin resolver no impiden cerrar: quien cierra está en la mesa.
+        llamados.descartarDeSesion(sesion.getId(), ahora);
+        sesion.cerrar(usuario.id(), ahora);
         avisos.publishEvent(new AvisoTiempoReal.MesaTerminada(sesion.getIdNegocio(), sesion.getId()));
     }
 
@@ -235,7 +246,8 @@ public class MesasPersonalService {
         List<Pedido> recibidos = pedidos.findByIdSesionInAndEstado(List.of(sesion.getId()), EstadoPedido.RECIBIDO);
         return respuesta(sesion, mesa, enLaMesa, recibidos, totales(usuario, List.of(sesion.getId())),
                 enCocina(List.of(sesion.getId())).getOrDefault(sesion.getId(), List.of()),
-                cuentas.cuentasDeMesas(List.of(sesion.getId())).get(sesion.getId()), reloj.instant());
+                cuentas.cuentasDeMesas(List.of(sesion.getId())).get(sesion.getId()),
+                llamados.activosDeMesas(List.of(sesion.getId())).getOrDefault(sesion.getId(), List.of()), reloj.instant());
     }
 
     /**
@@ -290,6 +302,7 @@ public class MesasPersonalService {
             Map<Long, Totales> totales,
             List<MesaPersonalResponse.PedidoEnCocina> enCocina,
             CuentaMesaResponse cuenta,
+            List<MesaPersonalResponse.Llamado> llamadosActivos,
             Instant ahora) {
         // Pedidos que esperan al mesero: recibidos de alguien que está en la mesa sin confirmar.
         Set<Long> sinConfirmar = enLaMesa.stream()
@@ -314,6 +327,7 @@ public class MesasPersonalService {
                         })
                         .toList(),
                 enCocina,
-                cuenta);
+                cuenta,
+                llamadosActivos);
     }
 }
