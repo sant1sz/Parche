@@ -360,7 +360,8 @@ La mesa y el mesero ven los cambios al instante, con Server-Sent Events: `SseEmi
 - **Propina voluntaria.** Apagada por defecto: "10 % sugerido" (redondeado a $100) u "Otro valor", hasta el 30 % del monto o $10.000.
 - **Confirmación.** Parche no mueve dinero ni puede verificar una transferencia. La persona avisa ("Ya transferí" o "Pagaré con el mesero") y la mesa ve "Pago por confirmar". El mesero confirma ("Pagado") o marca "No llegó": el pago queda en el historial (`pago_rechazado`, V5) y esas partes vuelven a "Sin pagar". También puede registrar un cobro directo.
 - **Pedir la cuenta y reabrirla.** "Pedir la cuenta" para los pedidos de toda la mesa; el mesero la reabre.
-- **Cerrar.** Si queda consumo sin pagar, pagos por confirmar o pedidos sin entregar, el mesero ve la lista y decide si cierra de todos modos.
+- **Cerrar.** Si queda consumo sin pagar, pagos por confirmar o pedidos sin entregar, el mesero ve la lista desde el primer toque en "Cerrar mesa" y decide si cierra de todos modos ("Cancelar" es la opción destacada). El servidor revisa otra vez al cerrar, por si algo cambió.
+- **Propinas aparte.** En la vista del mesero cada pago dice lo que recibió con la propina aparte ("$27.500, incluye $2.500 de propina") y el resumen separa el consumo de las propinas.
 - **Bre-B.** El dueño escribe su llave y sube el QR que le dio su banco en `/personal/pagos`; no se genera ningún QR. En la demo, la cuenta dice "Demo: ningún pago es real." y muestra un ejemplo de llave marcado como tal.
 
 ## Cocina

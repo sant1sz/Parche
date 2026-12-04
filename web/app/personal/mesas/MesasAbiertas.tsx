@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, CircleAlert, Clock } from "lucide-react";
+import { ArrowLeft, CircleAlert, Clock, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Avatar, colorFijo } from "@/components/Avatar";
@@ -21,6 +21,7 @@ import {
 } from "@/lib/mesa";
 import { formatearPesos } from "@/lib/formato";
 import { CuentaDeMesa } from "./CuentaDeMesa";
+import { pendientesConocidos } from "@/lib/cuenta-logica";
 import { type EstadoEnVivo } from "@/lib/en-vivo";
 import { NotaItem } from "@/components/NotaItem";
 import { textoDelEstado } from "@/lib/cocina-logica";
@@ -212,10 +213,17 @@ function TarjetaMesa({
   const [cancelando, setCancelando] = useState<number | null>(null);
   // Lo que el servidor dijo que falta al intentar cerrar (409 CIERRE_CON_PENDIENTES), atado a la
   // versión de la mesa que se veía: con cualquier actualización (un pago, una entrega) deja de mostrarse,
-  // porque ya puede no ser cierto. Se vuelve a pedir tocando "Cerrar mesa".
+  // porque ya puede no ser cierto. Es el respaldo: lo normal es que la vista ya sepa lo pendiente.
   const [cierre, setCierre] = useState<{ pendientes: PendientesDeCierre; mesa: MesaPersonal } | null>(null);
-  const pendientesCierre = cierre?.mesa === mesa ? cierre.pendientes : null;
   const setPendientesCierre = (pendientes: PendientesDeCierre | null) => setCierre(pendientes ? { pendientes, mesa } : null);
+  // Al preguntar por el cierre, lo pendiente que la vista ya conoce se muestra desde el primer toque y se
+  // recalcula con cada actualización de la mesa.
+  const pendientesCierre =
+    (cierre?.mesa === mesa ? cierre.pendientes : null) ?? (preguntando === "cerrar" ? pendientesConocidos(mesa) : null);
+  function cancelarCierre() {
+    setPendientesCierre(null);
+    setPreguntando(null);
+  }
 
   async function hacer(accion: () => Promise<void>) {
     setOcupado(true);
@@ -480,7 +488,11 @@ function TarjetaMesa({
                 </li>
               )}
             </ul>
-            <div className="flex gap-2">
+            {/* La opción segura es la destacada y va primero; la que cierra con pendientes va en danger. */}
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={cancelarCierre} className="h-12 min-w-32 flex-1 rounded-lg bg-ink px-4 text-label text-on-ink">
+                Cancelar
+              </button>
               <button
                 type="button"
                 disabled={ocupado}
@@ -490,12 +502,10 @@ function TarjetaMesa({
                     alCerrar(mesa.idSesion);
                   })
                 }
-                className="h-12 flex-1 rounded-lg bg-surface px-4 text-label"
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-lg px-3 text-label whitespace-nowrap text-danger disabled:opacity-70"
               >
+                <TriangleAlert size={20} strokeWidth={2} aria-hidden="true" className="shrink-0" />
                 Cerrar de todos modos
-              </button>
-              <button type="button" onClick={() => setPendientesCierre(null)} className="h-12 flex-1 rounded-lg px-4 text-label text-ink-muted">
-                Cancelar
               </button>
             </div>
           </div>

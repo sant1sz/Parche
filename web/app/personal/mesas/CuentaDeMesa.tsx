@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { confirmarPago, rechazarPago, reabrirCuenta, registrarPago } from "@/lib/cuenta";
-import { NOMBRE_DEL_METODO } from "@/lib/cuenta-logica";
+import { NOMBRE_DEL_METODO, propinasDeLaMesa, resumenDePropinas, totalConPropina } from "@/lib/cuenta-logica";
 import { formatearPesos } from "@/lib/formato";
 import type { MesaPersonal } from "@/lib/mesa";
 
@@ -34,6 +34,7 @@ export function CuentaDeMesa({
   const sinPagar = cuenta.partes.filter((p) => p.estado === "SIN_PAGAR");
   const porConfirmar = cuenta.pagos.filter((p) => p.estado === "AVISADO");
   const confirmados = cuenta.pagos.filter((p) => p.estado === "CONFIRMADO");
+  const propinas = resumenDePropinas(propinasDeLaMesa(mesa));
 
   if (cuenta.total === 0 && cuenta.rechazados.length === 0 && mesa.estado !== "CUENTA_PEDIDA") return null;
 
@@ -45,9 +46,11 @@ export function CuentaDeMesa({
         </h3>
         <span className="text-label">{cuenta.pagada ? "Pagada" : `Falta ${formatearPesos(cuenta.pendiente + cuenta.porConfirmar)}`}</span>
       </div>
+      {/* Consumo y propinas por separado: la propina no es parte de la cuenta de la mesa. */}
       <p className="text-small text-ink-muted">
-        Total {formatearPesos(cuenta.total)}. Pagado {formatearPesos(cuenta.pagado)}.
+        Consumo {formatearPesos(cuenta.total)}. Pagado {formatearPesos(cuenta.pagado)}.
         {cuenta.porConfirmar > 0 && ` Por confirmar ${formatearPesos(cuenta.porConfirmar)}.`}
+        {propinas && ` ${propinas}`}
       </p>
 
       <ul className="flex flex-col gap-1 text-small">
@@ -66,8 +69,8 @@ export function CuentaDeMesa({
       {porConfirmar.map((pago) => (
         <div key={pago.id} className="flex flex-col gap-3 rounded-md border border-line p-3">
           <p className="text-body">
-            {pago.pagador} avisó un pago por {NOMBRE_DEL_METODO[pago.metodo]}: {formatearPesos(pago.monto)}
-            {pago.propina > 0 && ` más ${formatearPesos(pago.propina)} de propina`}. Cubre a {enumerar(pago.cubre)}.
+            {pago.pagador} avisó un pago por {NOMBRE_DEL_METODO[pago.metodo]}: {totalConPropina(pago.monto, pago.propina)}. Cubre a{" "}
+            {enumerar(pago.cubre)}.
           </p>
           {rechazando === pago.id ? (
             <div className="flex flex-col gap-2">
@@ -113,8 +116,8 @@ export function CuentaDeMesa({
         <ul className="flex flex-col gap-1 text-small text-ink-muted">
           {confirmados.map((pago) => (
             <li key={pago.id}>
-              {pago.pagador} pagó por {NOMBRE_DEL_METODO[pago.metodo]} {formatearPesos(pago.monto + pago.propina)}
-              {pago.cubre.length > 1 || pago.cubre[0] !== pago.pagador ? ` (cubre a ${enumerar(pago.cubre)})` : ""}.
+              {pago.pagador} pagó por {NOMBRE_DEL_METODO[pago.metodo]} {totalConPropina(pago.monto, pago.propina)}
+              {pago.cubre.length > 1 || pago.cubre[0] !== pago.pagador ? `. Cubre a ${enumerar(pago.cubre)}` : ""}.
             </li>
           ))}
         </ul>

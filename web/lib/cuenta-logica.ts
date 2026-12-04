@@ -1,6 +1,7 @@
 // La cuenta: lo que no depende del navegador. Sin importaciones de valores: se prueba con node --test
 // (lib/cuenta-logica.test.ts). Las reglas de montos son las mismas del backend (CuentaService).
 import type { CuentaComensal, MetodoPago, ParteCuenta } from "./cuenta.ts";
+import type { MesaPersonal, PendientesDeCierre } from "./mesa.ts";
 
 /** Propina sugerida: el 10 %, redondeado a $100. */
 export function propinaSugerida(monto: number): number {
@@ -58,4 +59,47 @@ export function leerPesos(texto: string): number | null {
   const limpio = texto.replace(/[.\s$]/g, "");
   if (!/^\d{1,9}$/.test(limpio)) return null;
   return Number(limpio);
+}
+
+/** "$1.800" sin importar formato.ts (estas funciones se prueban sin el resto de la web). */
+function pesos(valor: number): string {
+  return "$" + new Intl.NumberFormat("es-CO", { maximumFractionDigits: 0 }).format(valor);
+}
+
+/** Lo que recibió el mesero, con la propina aparte: "$27.500, incluye $2.500 de propina". */
+export function totalConPropina(monto: number, propina: number): string {
+  return propina > 0 ? `${pesos(monto + propina)}, incluye ${pesos(propina)} de propina` : pesos(monto);
+}
+
+/** Propinas de la mesa: las de pagos confirmados y las que esperan confirmación. */
+export function propinasDeLaMesa(mesa: MesaPersonal): { confirmadas: number; porConfirmar: number } {
+  let confirmadas = 0;
+  let porConfirmar = 0;
+  for (const p of mesa.cuenta.pagos) {
+    if (p.estado === "CONFIRMADO") confirmadas += p.propina;
+    else porConfirmar += p.propina;
+  }
+  return { confirmadas, porConfirmar };
+}
+
+/**
+ * Las propinas en el resumen de la mesa: "Propinas $2.500.", "Propinas $2.500, más $700 por confirmar."
+ * o "Propinas por confirmar $700.". null si no hay ninguna.
+ */
+export function resumenDePropinas({ confirmadas, porConfirmar }: { confirmadas: number; porConfirmar: number }): string | null {
+  if (confirmadas === 0 && porConfirmar === 0) return null;
+  if (confirmadas === 0) return `Propinas por confirmar ${pesos(porConfirmar)}.`;
+  return `Propinas ${pesos(confirmadas)}${porConfirmar > 0 ? `, más ${pesos(porConfirmar)} por confirmar` : ""}.`;
+}
+
+/**
+ * Lo pendiente para cerrar que la vista ya conoce (consumo sin pagar, pagos por confirmar, pedidos sin
+ * entregar), para mostrarlo desde el primer toque en "Cerrar mesa". null si no hay nada. El servidor
+ * revisa otra vez al cerrar (409 CIERRE_CON_PENDIENTES), por si algo cambió mientras tanto.
+ */
+export function pendientesConocidos(mesa: MesaPersonal): PendientesDeCierre | null {
+  const sinPagar = mesa.cuenta.partes.filter((p) => p.estado === "SIN_PAGAR").map((p) => ({ nombre: p.nombre, monto: p.consumo }));
+  const pagosPorConfirmar = mesa.cuenta.pagos.filter((p) => p.estado === "AVISADO").length;
+  const pedidosSinEntregar = mesa.pedidos.length;
+  return sinPagar.length > 0 || pagosPorConfirmar > 0 || pedidosSinEntregar > 0 ? { sinPagar, pagosPorConfirmar, pedidosSinEntregar } : null;
 }

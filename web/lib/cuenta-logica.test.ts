@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CuentaComensal, ParteCuenta } from "./cuenta.ts";
+import type { MesaPersonal } from "./mesa.ts";
 import {
   avisoDeMiParte,
+  pendientesConocidos,
+  propinasDeLaMesa,
+  resumenDePropinas,
+  totalConPropina,
   estadoDeParte,
   leerPesos,
   montoDe,
@@ -69,3 +74,49 @@ test("Otro valor: pesos enteros, se aceptan puntos y el signo", () => {
   assert.equal(leerPesos("-100"), null);
   assert.equal(leerPesos(""), null);
 });
+
+function mesa(cuenta: Partial<MesaPersonal["cuenta"]>, pedidos = 0): MesaPersonal {
+  return {
+    idSesion: 1, numeroMesa: 6, estado: "ABIERTA", abiertaEn: "", ultimaActividadEn: "", revisar: false, porConfirmar: 0,
+    pedidosPorConfirmar: 0, comensales: [],
+    pedidos: Array.from({ length: pedidos }, (_, i) => ({ id: i, estado: "RECIBIDO" as const, idComensal: 1, comensal: "Ana", lineas: [] })),
+    cuenta: { total: 0, pagado: 0, porConfirmar: 0, pendiente: 0, pagada: false, partes: [], pagos: [], rechazados: [], ...cuenta },
+  };
+}
+const pago = (estado: "AVISADO" | "CONFIRMADO", monto: number, propina: number) =>
+  ({ id: 1, estado, metodo: "BREB" as const, pagador: "Ana", cubre: ["Ana"], monto, propina, avisadoEn: null });
+
+test("lo que recibió el mesero, con la propina aparte", () => {
+  assert.equal(sinEspacios(totalConPropina(25_000, 2_500)), "$27.500,incluye$2.500depropina");
+  assert.equal(sinEspacios(totalConPropina(25_000, 0)), "$25.000");
+});
+
+test("propinas de la mesa: confirmadas y por confirmar", () => {
+  assert.deepEqual(propinasDeLaMesa(mesa({ pagos: [pago("CONFIRMADO", 18_000, 1_800), pago("AVISADO", 7_000, 700)] })), {
+    confirmadas: 1_800,
+    porConfirmar: 700,
+  });
+  assert.equal(resumenDePropinas({ confirmadas: 0, porConfirmar: 0 }), null);
+  assert.equal(sinEspacios(resumenDePropinas({ confirmadas: 1_800, porConfirmar: 700 }) ?? ""), "Propinas$1.800,más$700porconfirmar.");
+  assert.equal(sinEspacios(resumenDePropinas({ confirmadas: 1_800, porConfirmar: 0 }) ?? ""), "Propinas$1.800.");
+  assert.equal(sinEspacios(resumenDePropinas({ confirmadas: 0, porConfirmar: 700 }) ?? ""), "Propinasporconfirmar$700.");
+});
+
+test("los pendientes para cerrar que la vista ya conoce", () => {
+  assert.equal(pendientesConocidos(mesa({})), null);
+  const conTodo = mesa(
+    {
+      partes: [
+        { idComensal: 1, nombre: "Ana", retirado: false, consumo: 18_000, estado: "PAGADO" },
+        { idComensal: 2, nombre: "Beto", retirado: false, consumo: 7_000, estado: "SIN_PAGAR" },
+      ],
+      pagos: [pago("AVISADO", 18_000, 0)],
+    },
+    2,
+  );
+  assert.deepEqual(pendientesConocidos(conTodo), { sinPagar: [{ nombre: "Beto", monto: 7_000 }], pagosPorConfirmar: 1, pedidosSinEntregar: 2 });
+});
+
+function sinEspacios(texto: string) {
+  return texto.replace(/\s/g, "");
+}
