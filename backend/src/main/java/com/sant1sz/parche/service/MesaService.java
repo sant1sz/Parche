@@ -33,7 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * La mesa vista por los clientes: escanear el QR, entrar como comensal y recuperar el lugar.
  *
- * <p>Las sesiones abandonadas (ver {@link ReglasInactividad}) se cierran solas cuando alguien entra a
+ * <p>Las sesiones abandonadas (ver {@link InactividadService}) se cierran solas cuando alguien entra a
  * la mesa. Las lecturas no cambian datos: una sesión abandonada simplemente se trata como terminada.
  */
 @Service
@@ -51,6 +51,7 @@ public class MesaService {
     private final SesionMesaRepository sesiones;
     private final ComensalRepository comensales;
     private final LlamadoService llamados;
+    private final InactividadService inactividad;
     private final ApplicationEventPublisher avisos;
     private final Clock reloj;
 
@@ -59,12 +60,14 @@ public class MesaService {
             SesionMesaRepository sesiones,
             ComensalRepository comensales,
             LlamadoService llamados,
+            InactividadService inactividad,
             ApplicationEventPublisher avisos,
             Clock reloj) {
         this.mesas = mesas;
         this.sesiones = sesiones;
         this.comensales = comensales;
         this.llamados = llamados;
+        this.inactividad = inactividad;
         this.avisos = avisos;
         this.reloj = reloj;
     }
@@ -161,16 +164,17 @@ public class MesaService {
         Set<Long> idsSesion = todos.stream().map(Comensal::getIdSesion).collect(Collectors.toSet());
         Map<Long, SesionMesa> sesionesPorId = sesiones.findAllById(idsSesion).stream()
                 .collect(Collectors.toMap(SesionMesa::getId, Function.identity()));
-        Set<Long> conConfirmados = new HashSet<>(comensales.sesionesConConfirmados(idsSesion));
+        Instant ahora = reloj.instant();
+        // Las cerradas ya quedan fuera abajo: no hace falta revisarles la inactividad.
+        Set<Long> abandonadas = inactividad.abandonadas(
+                sesionesPorId.values().stream().filter(SesionMesa::activa).toList(), ahora);
         Map<Long, Mesa> mesasPorId = mesas.buscarConNegocio(sesionesPorId.values().stream().map(SesionMesa::getIdMesa).toList())
                 .stream()
                 .collect(Collectors.toMap(Mesa::getId, Function.identity()));
-        Instant ahora = reloj.instant();
         Set<Long> vigentes = new HashSet<>();
         for (Comensal comensal : todos) {
             SesionMesa sesion = sesionesPorId.get(comensal.getIdSesion());
-            if (sesion == null || !sesion.activa()
-                    || ReglasInactividad.abandonada(sesion, conConfirmados.contains(sesion.getId()), ahora)) {
+            if (sesion == null || !sesion.activa() || abandonadas.contains(sesion.getId())) {
                 continue;
             }
             Mesa mesa = mesasPorId.get(sesion.getIdMesa());
@@ -232,8 +236,7 @@ public class MesaService {
     }
 
     private boolean abandonada(SesionMesa sesion, Instant ahora) {
-        boolean confirmada = comensales.existsByIdSesionAndConfirmadoEnIsNotNullAndRetiradoEnIsNull(sesion.getId());
-        return ReglasInactividad.abandonada(sesion, confirmada, ahora);
+        return inactividad.abandonada(sesion, ahora);
     }
 
     /** Sin espacios de sobra; los espacios internos repetidos quedan en uno. */

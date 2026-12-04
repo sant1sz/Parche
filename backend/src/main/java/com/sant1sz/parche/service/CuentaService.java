@@ -37,6 +37,7 @@ import jakarta.persistence.EntityNotFoundException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -387,15 +388,45 @@ public class CuentaService {
      */
     @Transactional(readOnly = true)
     public void revisarCierre(Long idSesion) {
-        Estado e = estado(idSesion);
+        Pendientes p = pendientes(estado(idSesion));
+        if (p.hay()) {
+            throw new CierreConPendientesException(p.sinPagar(), p.porConfirmar(), p.sinEntregar());
+        }
+    }
+
+    /**
+     * De estas sesiones, las que tienen plata pendiente: consumo sin pagar o pagos por confirmar. Una
+     * sesión así no se cierra sola por inactividad (ver {@link InactividadService}). Los pedidos sin
+     * entregar no cuentan aquí: si todo está pagado y nadie tocó "Entregado", la mesa no debe quedar
+     * abierta para siempre. Siguen en la lista del mesero al cerrar ({@link #revisarCierre}); y un
+     * pedido sin entregar y sin pagar ya cuenta como consumo sin pagar.
+     */
+    @Transactional(readOnly = true)
+    public Set<Long> conPendientes(Collection<Long> idsSesion) {
+        return estados(List.copyOf(idsSesion)).entrySet().stream()
+                .filter(entrada -> pendientes(entrada.getValue()).dePlata())
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toSet());
+    }
+
+    private record Pendientes(List<CierreConPendientesException.SinPagar> sinPagar, int porConfirmar, int sinEntregar) {
+
+        boolean hay() {
+            return dePlata() || sinEntregar > 0;
+        }
+
+        boolean dePlata() {
+            return !sinPagar.isEmpty() || porConfirmar > 0;
+        }
+    }
+
+    private static Pendientes pendientes(Estado e) {
         List<CierreConPendientesException.SinPagar> sinPagar = e.conParte().stream()
                 .filter(c -> e.consumoDe(c.getId()) > 0 && !e.cobertura().containsKey(c.getId()))
                 .map(c -> new CierreConPendientesException.SinPagar(c.getNombre(), e.consumoDe(c.getId())))
                 .toList();
         int porConfirmar = (int) e.pagos().stream().filter(p -> p.getEstado() == EstadoPago.AVISADO).count();
-        if (!sinPagar.isEmpty() || porConfirmar > 0 || e.pedidosSinEntregar() > 0) {
-            throw new CierreConPendientesException(sinPagar, porConfirmar, e.pedidosSinEntregar());
-        }
+        return new Pendientes(sinPagar, porConfirmar, e.pedidosSinEntregar());
     }
 
     // ---------------------------------------------------------------------------------------------
