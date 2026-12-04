@@ -20,8 +20,9 @@ import org.springframework.transaction.annotation.Transactional;
  *       entregar ({@link CuentaService#conPendientes}). Una mesa con algo pendiente nunca se cierra
  *       sola: la cierra el mesero con la lista de pendientes.</li>
  * </ol>
- * Lo segundo solo se consulta para las sesiones que ya pasaron el tiempo, así que en el caso normal no
- * cuesta ninguna consulta de más. No cambia datos.
+ * Lo segundo solo se consulta para las sesiones que ya pasaron el tiempo: una mesa con actividad
+ * reciente no cuesta ninguna consulta de más. Una mesa que sigue abierta por tener pendientes sí
+ * calcula su cuenta en cada revisión, hasta que el mesero la cierre. No cambia datos.
  */
 @Service
 public class InactividadService {

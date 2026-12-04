@@ -165,7 +165,9 @@ public class MesaService {
         Map<Long, SesionMesa> sesionesPorId = sesiones.findAllById(idsSesion).stream()
                 .collect(Collectors.toMap(SesionMesa::getId, Function.identity()));
         Instant ahora = reloj.instant();
-        Set<Long> abandonadas = inactividad.abandonadas(sesionesPorId.values(), ahora);
+        // Las cerradas ya quedan fuera abajo: no hace falta revisarles la inactividad.
+        Set<Long> abandonadas = inactividad.abandonadas(
+                sesionesPorId.values().stream().filter(SesionMesa::activa).toList(), ahora);
         Map<Long, Mesa> mesasPorId = mesas.buscarConNegocio(sesionesPorId.values().stream().map(SesionMesa::getIdMesa).toList())
                 .stream()
                 .collect(Collectors.toMap(Mesa::getId, Function.identity()));
