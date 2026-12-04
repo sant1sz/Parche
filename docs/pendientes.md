@@ -4,7 +4,12 @@ Decisiones tomadas para bloques futuros. Cuando un punto se implemente, se borra
 
 ## Fase 1
 
-Sin decisiones pendientes para los bloques que faltan (8: llamar al mesero; 10: PWA).
+- **Modo mesero (próximo bloque, después del 8 y antes del 10).** Para personas sin celular:
+  - El mesero agrega a una persona a la mesa con su nombre desde su vista (queda confirmada), y puede abrir una mesa sin que nadie escanee.
+  - El mesero pide por esa persona con el mismo menú; el pedido va a la cocina como cualquier otro y suma a su parte de la cuenta.
+  - Esa parte se cobra con "Registrar pago".
+  - Para quien tiene celular pero no datos: mostrar la red Wi-Fi del negocio junto al QR de la mesa, configurable por el dueño (en `/personal/pagos` o en una página de ajustes), idealmente como QR de Wi-Fi.
+- **Bloque 10: notificaciones push (Web Push)** para los llamados al mesero y para las personas que esperan confirmación. El sonido de hoy solo suena con la vista de mesas abierta y la pantalla encendida; con el celular bloqueado en el bolsillo no suena. En iPhone, Web Push solo funciona con la app instalada en la pantalla de inicio (iOS 16.4 o más reciente).
 
 ## Fase 5 (despliegue)
 

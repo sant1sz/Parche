@@ -234,6 +234,18 @@ Todos con la cookie del comensal. Las respuestas del carrito y de "Pedir" devuel
 | `GET`/`PUT /api/negocio/pagos` | Dueño | La llave de Bre-B y su titular. |
 | `GET`/`PUT`/`DELETE /api/negocio/pagos/qr` | Dueño | La imagen del QR que dio el banco (campo `archivo`): PNG, JPEG o WebP de hasta 1 MB, reconocida por sus bytes. |
 
+### Llamar al mesero
+
+| Endpoint | Acceso | Qué hace |
+| --- | --- | --- |
+| `POST /api/comensal/llamados` | Cookie del comensal | `{ "motivo" }` opcional (`PREGUNTA`, `CUBIERTOS`, `OTRO`): llama al mesero. Con un llamado activo no crea otro. 409 `LLAMADO_RECIENTE` antes de 30 s desde el último terminado; 409 `LLAMADOS_POR_CONFIRMAR` si se pasa el límite de quienes no están confirmados. Responde la mesa con `miLlamado`. |
+| `POST /api/comensal/llamados/cancelar` | Cookie del comensal | "Ya no lo necesito". |
+| `POST /api/comensal/llamados/recordar` | Cookie del comensal | "Recordar al mesero": vuelve a sonar. 409 `RECORDAR_PRONTO` antes de 3 minutos desde el último aviso, 409 `LLAMADO_EN_CAMINO` si alguien ya dijo "Voy". |
+| `POST /api/personal/llamados/{id}/voy` | Mesero o dueño | "Voy": los demás ven quién va. 409 `LLAMADO_EN_CAMINO` si ya va otro. |
+| `POST /api/personal/llamados/{id}/atendido` | Mesero o dueño | "Atendido", con o sin "Voy" antes. |
+
+Los llamados activos llegan con las mesas (`GET /api/personal/mesas`, campo `llamados`), y el del comensal con su mesa (`GET /api/comensal/mesa`, campo `miLlamado`).
+
 ### Cocina
 
 Para el rol cocina y el dueño. Cada acción responde la pantalla actualizada; si el pedido ya cambió en otra pantalla, 409 (`ESTADO_DESACTUALIZADO`). Un pedido de un comensal sin confirmar no existe para la cocina (404).
@@ -364,6 +376,15 @@ La mesa y el mesero ven los cambios al instante, con Server-Sent Events: `SseEmi
 - **Propinas aparte.** En la vista del mesero cada pago dice lo que recibió con la propina aparte ("$27.500, incluye $2.500 de propina") y el resumen separa el consumo de las propinas.
 - **Bre-B.** El dueño escribe su llave y sube el QR que le dio su banco en `/personal/pagos`; no se genera ningún QR. En la demo, la cuenta dice "Demo: ningún pago es real." y muestra un ejemplo de llave marcado como tal.
 
+## Llamar al mesero
+
+- **El comensal** toca la campana del pie (al lado de "La mesa", sin competir con "Pedir" ni con "Pagar mi parte"), elige un motivo si quiere ("Una pregunta", "Cubiertos o servilletas", "Otro") y llama. El pie muestra el estado: "Llamaste al mesero", "El mesero viene en camino" y "Atendido".
+- **Un llamado activo por persona** (la base lo garantiza). Tocar otra vez muestra el estado, "Ya no lo necesito" y, después de 3 minutos sin "Voy", "Recordar al mesero". Entre un llamado terminado y el siguiente pasan al menos 30 s.
+- **Quien no está confirmado** también puede llamar (sirve para pedir que lo confirmen), con límites por mesa contra una foto del QR: como mucho 2 llamados activos y 3 cada 10 minutos de personas sin confirmar. Sus llamados no mantienen viva la mesa.
+- **El mesero** ve "Llamados" arriba de las mesas, del más antiguo al más nuevo, con la mesa, quién llama y el motivo, y toca "Voy" (los demás ven "Va Andrés") y "Atendido". Sin "Voy" durante 2 minutos, el llamado se destaca: "Esperando 2 min".
+- **Sonido y título.** Cada llamado nuevo y cada "Recordar" suenan, y el título de la pestaña lleva la cuenta ("(2) Llamados · Mesas abiertas"). El navegador exige un toque para activar el audio: la vista muestra "Activar sonido". **El sonido solo funciona con la vista abierta y la pantalla encendida:** con el celular bloqueado en el bolsillo no suena. Las notificaciones push quedan para el bloque 10 (`docs/pendientes.md`).
+- **Al quitar a alguien o cerrar la mesa**, sus llamados activos se descartan; un llamado activo no impide cerrar. La cocina no recibe nada de esto.
+
 ## Cocina
 
 La pantalla de la cocina está en `/personal/cocina`, para el rol cocina y el dueño. Está pensada para una tablet o un computador en horizontal, leída a 2–3 m (docs/diseno, "Pantalla de cocina").
@@ -387,6 +408,7 @@ La pantalla de la cocina está en `/personal/cocina`, para el rol cocina y el du
 | `V3__confirmacion_y_actividad.sql` | Confirmación y retiro de comensales por el mesero; última actividad y motivo del cierre de cada sesión |
 | `V4__cancelacion_vista_en_cocina.sql` | `pedido.cancelacion_vista_en`: cuándo la cocina tocó "Entendido" en un pedido cancelado |
 | `V5__pagos_rechazados.sql` | `pago_rechazado` y `pago_rechazado_comensal`: historial de los pagos que el mesero marcó como "No llegó" |
+| `V6__llamados.sql` | `llamado`: los llamados al mesero con su historial (Voy, Atendido, cancelado o descartado) y un solo llamado activo por persona |
 
 - **Ningún dato mezcla negocios ni mesas.** Las llaves foráneas son compuestas: un ítem solo puede apuntar a un producto de su negocio, a un comensal de su misma sesión y a un pedido de ese mismo comensal.
 - **Una sesión por mesa.** Es la visita de un grupo, y cada mesa tiene a lo sumo una sesión sin cerrar.
@@ -417,7 +439,7 @@ cd backend
 .\mvnw.cmd verify
 ```
 
-Son pruebas de integración contra un PostgreSQL 18 real en Testcontainers, así que Docker tiene que estar corriendo. Cubren los endpoints del menú y de la mesa (éxito, 404, validaciones, negocios y mesas inactivos, aislamiento entre negocios), el cuerpo de error uniforme, el resultado de las migraciones, las restricciones del modelo de pedidos (una sesión por mesa, nada mezclado entre negocios ni mesas, límites del QR), los pagos que cubren a uno o varios comensales, la sesión del personal (ingreso, renovación, vencimiento, límite de intentos y permisos por rol) la sesión de mesa (entrar, recuperar el lugar, escaneos simultáneos, confirmar, quitar, cerrar y cierres por inactividad) el carrito y los pedidos (sumar, notas, límites, agotados, retención, actividad y doble toque en "Pedir") y el tiempo real (con un servidor real: quién se conecta, qué evento le llega a quién, aislamiento entre mesas y negocios, que una operación fallida no avisa, cortes al quitar, al cerrar, por abandono o por usuario desactivado, la reconexión a la mitad de la sesión del personal y que más conexiones que el pool de la base no lo ocupan) y la cocina (qué ve y en qué orden, sin nombres ni montos, cada estado con cada rol, "Ya está listo", cancelaciones y "Entendido", aislamiento entre negocios y su canal de tiempo real) y la cuenta (partes con retirados, cancelados y retenidos, pagar por otros, la misma parte dos veces, el monto viejo, la propina, quien está cubierto no pide, confirmar, "No llegó" con historial, registrar, pedir y reabrir la cuenta, cerrar con pendientes, el QR por sus bytes y el aislamiento entre negocios).
+Son pruebas de integración contra un PostgreSQL 18 real en Testcontainers, así que Docker tiene que estar corriendo. Cubren los endpoints del menú y de la mesa (éxito, 404, validaciones, negocios y mesas inactivos, aislamiento entre negocios), el cuerpo de error uniforme, el resultado de las migraciones, las restricciones del modelo de pedidos (una sesión por mesa, nada mezclado entre negocios ni mesas, límites del QR), los pagos que cubren a uno o varios comensales, la sesión del personal (ingreso, renovación, vencimiento, límite de intentos y permisos por rol) la sesión de mesa (entrar, recuperar el lugar, escaneos simultáneos, confirmar, quitar, cerrar y cierres por inactividad) el carrito y los pedidos (sumar, notas, límites, agotados, retención, actividad y doble toque en "Pedir") y el tiempo real (con un servidor real: quién se conecta, qué evento le llega a quién, aislamiento entre mesas y negocios, que una operación fallida no avisa, cortes al quitar, al cerrar, por abandono o por usuario desactivado, la reconexión a la mitad de la sesión del personal y que más conexiones que el pool de la base no lo ocupan) y la cocina (qué ve y en qué orden, sin nombres ni montos, cada estado con cada rol, "Ya está listo", cancelaciones y "Entendido", aislamiento entre negocios y su canal de tiempo real) y la cuenta (partes con retirados, cancelados y retenidos, pagar por otros, la misma parte dos veces, el monto viejo, la propina, quien está cubierto no pide, confirmar, "No llegó" con historial, registrar, pedir y reabrir la cuenta, cerrar con pendientes, el QR por sus bytes y el aislamiento entre negocios) y los llamados al mesero (con y sin motivo, uno activo por persona, los 30 s entre llamados, recordar, los límites de quien no está confirmado, "Voy" y "Atendido" con dos meseros, el orden, que la cocina no los atiende, el aislamiento entre negocios, el descarte al quitar, al cerrar y por abandono, y que llegan a la mesa y al personal pero no a la cocina ni a otra mesa).
 
 Para la web:
 
