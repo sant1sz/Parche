@@ -119,6 +119,14 @@ export function MesasAbiertas() {
 
   // Suena con cada llamado nuevo y con cada "Recordar" (no al cargar la primera vez), y el título de la
   // pestaña lleva la cuenta. Solo con la vista abierta y la pantalla encendida (docs/pendientes.md: Web Push).
+  // Al salir de la vista, la pestaña vuelve a su título (sin "(2) Llamados").
+  useEffect(() => {
+    const titulo = document.title;
+    return () => {
+      document.title = titulo;
+    };
+  }, []);
+
   useEffect(() => {
     if (!mesasListas) return;
     const todos = llamadosOrdenados(mesasListas);

@@ -47,21 +47,23 @@ class LlamadoTest extends IntegracionTest {
     class ElComensal {
 
         @Test
-        @DisplayName("llama con motivo; el mesero lo ve con la mesa, quién llama y el motivo; tocar otra vez no crea otro")
+        @DisplayName("llama con motivo; el mesero lo ve con la mesa, quién llama y el motivo; tocar otra vez no crea otro, pero cambia el motivo")
         void llamarConMotivo() throws Exception {
             Comensal ana = entrar("Ana");
             confirmar(ana);
             llamar(ana, "PREGUNTA").andExpect(status().isOk())
                     .andExpect(jsonPath("$.miLlamado.estado").value("PENDIENTE"))
                     .andExpect(jsonPath("$.miLlamado.motivo").value("PREGUNTA"))
-                    .andExpect(jsonPath("$.miLlamado.recordarDesde").exists());
-            llamar(ana, "OTRO").andExpect(status().isOk()).andExpect(jsonPath("$.miLlamado.motivo").value("PREGUNTA"));
+                    .andExpect(jsonPath("$.miLlamado.segundosParaRecordar").value(180));
+            llamar(ana, "OTRO").andExpect(status().isOk()).andExpect(jsonPath("$.miLlamado.motivo").value("OTRO"));
+            // Sin motivo no borra el que eligió.
+            llamar(ana, null).andExpect(status().isOk()).andExpect(jsonPath("$.miLlamado.motivo").value("OTRO"));
             assertThat(jdbc.queryForObject("select count(*) from llamado where id_comensal = ?", Long.class, ana.id())).isEqualTo(1);
 
             mesas().andExpect(jsonPath("$[0].numeroMesa").value(1))
                     .andExpect(jsonPath("$[0].llamados", hasSize(1)))
                     .andExpect(jsonPath("$[0].llamados[0].comensal").value("Ana"))
-                    .andExpect(jsonPath("$[0].llamados[0].motivo").value("PREGUNTA"))
+                    .andExpect(jsonPath("$[0].llamados[0].motivo").value("OTRO"))
                     .andExpect(jsonPath("$[0].llamados[0].estado").value("PENDIENTE"))
                     .andExpect(jsonPath("$[0].llamados[0].sinConfirmar").value(false))
                     .andExpect(jsonPath("$[0].llamados[0].enCaminoPor").doesNotExist());
@@ -129,9 +131,14 @@ class LlamadoTest extends IntegracionTest {
             recordar(ana).andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("SIN_LLAMADO"));
             llamar(ana, null);
             recordar(ana).andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("RECORDAR_PRONTO"));
+            // En segundos que faltan, no como una hora: no depende del reloj del celular.
+            reloj.avanzar(Duration.ofSeconds(60).plusMillis(400));
+            mesa(ana).andExpect(jsonPath("$.miLlamado.segundosParaRecordar").value(120));
 
             reloj.avanzar(LlamadoService.RECORDAR_CADA);
+            mesa(ana).andExpect(jsonPath("$.miLlamado.segundosParaRecordar").value(0));
             recordar(ana).andExpect(status().isOk());
+            mesa(ana).andExpect(jsonPath("$.miLlamado.segundosParaRecordar").value(180));
             mesas().andExpect(jsonPath("$[0].llamados[0].recordadoEn").exists());
             recordar(ana).andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("RECORDAR_PRONTO"));
 
@@ -183,6 +190,21 @@ class LlamadoTest extends IntegracionTest {
             confirmar(ana);
             llamar(ana, null).andExpect(status().isOk());
         }
+
+        @Test
+        @DisplayName("al confirmar a alguien, sus llamados dejan de contar en esos límites")
+        void confirmadosNoCuentan() throws Exception {
+            Comensal a = entrar("A");
+            Comensal b = entrar("B");
+            llamar(a, null).andExpect(status().isOk());
+            llamar(b, null).andExpect(status().isOk());
+            confirmarTodos(a, b);
+
+            // A y B siguen esperando, pero ya están confirmados: C puede llamar.
+            Comensal c = entrar("C");
+            llamar(c, null).andExpect(status().isOk());
+            mesas().andExpect(jsonPath("$[0].llamados", hasSize(3)));
+        }
     }
 
     @Nested
@@ -201,7 +223,7 @@ class LlamadoTest extends IntegracionTest {
                     .andExpect(jsonPath("$.llamados[0].estado").value("EN_CAMINO"))
                     .andExpect(jsonPath("$.llamados[0].enCaminoPor").value("Andrés Gómez"));
             mesa(ana).andExpect(jsonPath("$.miLlamado.estado").value("EN_CAMINO"))
-                    .andExpect(jsonPath("$.miLlamado.recordarDesde").doesNotExist());
+                    .andExpect(jsonPath("$.miLlamado.segundosParaRecordar").doesNotExist());
 
             // Otro mesero no "va" encima del primero; el mismo puede repetir.
             Cookie dueno = sesionDemo(UsuariosDemo.CORREO_DUENO);

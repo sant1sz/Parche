@@ -32,7 +32,7 @@ function mesa(numeroMesa: number, llamados: LlamadoMesa[]): MesaPersonal {
 }
 
 test("el estado del llamado en el pie del comensal", () => {
-  const mio = (estado: MiLlamado["estado"]): MiLlamado => ({ estado, motivo: null, creadoEn: iso(T0), recordarDesde: null });
+  const mio = (estado: MiLlamado["estado"]): MiLlamado => ({ estado, motivo: null, creadoEn: iso(T0), segundosParaRecordar: null });
   assert.equal(estadoDelLlamado(null), null);
   assert.equal(estadoDelLlamado(mio("PENDIENTE")), "Llamaste al mesero");
   assert.equal(estadoDelLlamado(mio("EN_CAMINO")), "El mesero viene en camino");
@@ -41,11 +41,13 @@ test("el estado del llamado en el pie del comensal", () => {
   assert.equal(llamadoActivo(mio("ATENDIDO")), false);
 });
 
-test("recordar: solo sin 'Voy' y desde la hora que dice el servidor", () => {
-  const pendiente: MiLlamado = { estado: "PENDIENTE", motivo: null, creadoEn: iso(T0), recordarDesde: iso(T0 + 180_000) };
-  assert.equal(puedeRecordar(pendiente, T0 + 179_000), false);
-  assert.equal(puedeRecordar(pendiente, T0 + 180_000), true);
-  assert.equal(puedeRecordar({ ...pendiente, estado: "EN_CAMINO", recordarDesde: null }, T0 + 600_000), false);
+test("recordar: solo sin 'Voy' y pasados los segundos que dijo el servidor, contados desde que llegó la mesa", () => {
+  // creadoEn viene del reloj del servidor; aunque el celular vaya 2 minutos adelantado, no cambia nada.
+  const pendiente: MiLlamado = { estado: "PENDIENTE", motivo: null, creadoEn: iso(T0 - 120_000), segundosParaRecordar: 180 };
+  assert.equal(puedeRecordar(pendiente, T0, T0 + 179_000), false);
+  assert.equal(puedeRecordar(pendiente, T0, T0 + 180_000), true);
+  assert.equal(puedeRecordar({ ...pendiente, segundosParaRecordar: 0 }, T0, T0), true);
+  assert.equal(puedeRecordar({ ...pendiente, estado: "EN_CAMINO", segundosParaRecordar: null }, T0, T0 + 600_000), false);
 });
 
 test("los llamados de todas las mesas, del más antiguo al más nuevo", () => {

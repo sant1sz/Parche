@@ -36,9 +36,17 @@ export function llamadoActivo(llamado: MiLlamado | null): boolean {
   return llamado?.estado === "PENDIENTE" || llamado?.estado === "EN_CAMINO";
 }
 
-/** Si ya puede tocar "Recordar al mesero": nadie dijo "Voy" y pasaron 3 minutos desde el último aviso. */
-export function puedeRecordar(llamado: MiLlamado | null, ahora: number): boolean {
-  return llamado?.estado === "PENDIENTE" && llamado.recordarDesde !== null && ahora >= Date.parse(llamado.recordarDesde);
+/**
+ * Si ya puede tocar "Recordar al mesero": nadie dijo "Voy" y pasaron 3 minutos desde el último aviso.
+ * Cuenta desde {@link llegada}, la hora de este celular cuando llegó la mesa: el servidor manda segundos,
+ * no una hora, para no depender del reloj del celular.
+ */
+export function puedeRecordar(llamado: MiLlamado | null, llegada: number, ahora: number): boolean {
+  return (
+    llamado?.estado === "PENDIENTE" &&
+    llamado.segundosParaRecordar !== null &&
+    ahora >= llegada + llamado.segundosParaRecordar * 1000
+  );
 }
 
 /**

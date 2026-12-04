@@ -19,6 +19,8 @@ public interface LlamadoRepository extends JpaRepository<Llamado, Long> {
     List<Llamado> findByIdComensalAndEstadoIn(Long idComensal, Collection<EstadoLlamado> estados);
 
     /** Llamados de personas sin confirmar en la mesa: activos ahora, o hechos desde cierto momento. */
+    List<Llamado> findByIdComensalInAndSinConfirmarTrue(Collection<Long> idsComensales);
+
     long countByIdSesionAndSinConfirmarTrueAndEstadoIn(Long idSesion, Collection<EstadoLlamado> estados);
 
     long countByIdSesionAndSinConfirmarTrueAndCreadoEnAfter(Long idSesion, Instant desde);

@@ -48,8 +48,8 @@ export function HojaLlamado({
   const [motivo, setMotivo] = useState<MotivoLlamado | null>(null);
   // La hora, cada segundo: para la cuenta regresiva y para que "Recordar al mesero" aparezca solo.
   const [ahora, setAhora] = useState(0);
-  // Hasta cuándo hay que esperar para llamar, en el reloj de este celular.
-  const [limite, setLimite] = useState(0);
+  // Cuándo llegó la mesa, en el reloj de este celular: las esperas del servidor cuentan desde ahí.
+  const [llegada, setLlegada] = useState(0);
   useEffect(() => {
     const tic = () => setAhora(Date.now());
     tic();
@@ -57,11 +57,11 @@ export function HojaLlamado({
     return () => window.clearInterval(intervalo);
   }, []);
   useEffect(() => {
-    const llegada = Date.now();
+    const ya = Date.now();
     // Cada mesa nueva trae los segundos de ahora: la cuenta sigue desde ahí.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setLimite(llegada + segundosParaLlamar * 1000);
-    setAhora(llegada);
+    setLlegada(ya);
+    setAhora(ya);
   }, [segundosParaLlamar, version]);
 
   const errorEnLaHoja = error && (
@@ -72,7 +72,7 @@ export function HojaLlamado({
   );
 
   if (llamadoActivo(llamado) && llamado) {
-    const recordar = puedeRecordar(llamado, ahora);
+    const recordar = puedeRecordar(llamado, llegada, ahora);
     return (
       <Hoja
         titulo="Llamar al mesero"
@@ -90,7 +90,7 @@ export function HojaLlamado({
                 Recordar al mesero
               </button>
             )}
-            <button type="button" disabled={ocupado} onClick={alCancelar} className="h-12 rounded-lg bg-surface px-4 text-label">
+            <button type="button" disabled={ocupado} onClick={alCancelar} className="h-12 rounded-lg bg-surface px-4 text-label disabled:opacity-70">
               Ya no lo necesito
             </button>
           </div>
@@ -112,7 +112,7 @@ export function HojaLlamado({
     );
   }
 
-  const espera = segundosRestantes(limite, ahora);
+  const espera = segundosRestantes(llegada + segundosParaLlamar * 1000, ahora);
   return (
     <Hoja
       titulo="Llamar al mesero"

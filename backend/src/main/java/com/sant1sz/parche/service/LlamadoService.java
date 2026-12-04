@@ -92,6 +92,11 @@ public class LlamadoService {
         Instant ahora = reloj.instant();
         Llamado ultimo = llamados.findFirstByIdComensalOrderByIdDesc(comensal.getId()).orElse(null);
         if (ultimo != null && ultimo.activo()) {
+            // Tocar dos veces no suena dos veces; si eligió otro motivo, el mesero ve el último.
+            if (ultimo.getEstado() == EstadoLlamado.PENDIENTE && motivo != null && motivo != ultimo.getMotivo()) {
+                ultimo.cambiarMotivo(motivo);
+                avisarCambio(sesion);
+            }
             return;
         }
         if (esperaParaLlamar(ultimo, ahora).isPositive()) {
@@ -144,32 +149,37 @@ public class LlamadoService {
     }
 
     /**
-     * El llamado que ve la persona en el pie: el activo, o el último atendido durante
-     * {@link #ATENDIDO_VISIBLE}. null si no hay ninguno.
+     * Lo que la persona necesita para la campana, con una sola consulta: su llamado (el activo, o el
+     * último atendido durante {@link #ATENDIDO_VISIBLE}; null si no hay) y cuántos segundos faltan para
+     * poder llamar otra vez (0 si ya puede). Las esperas se envían en segundos y no como una hora, para
+     * no depender del reloj del celular.
      */
     @Transactional(readOnly = true)
-    public MesaComensalResponse.MiLlamado miLlamado(Long idComensal) {
+    public ParaElComensal paraElComensal(Long idComensal) {
         Instant ahora = reloj.instant();
-        return llamados.findFirstByIdComensalOrderByIdDesc(idComensal)
-                .filter(l -> l.activo()
-                        || (l.getEstado() == EstadoLlamado.ATENDIDO && l.getTerminadoEn().plus(ATENDIDO_VISIBLE).isAfter(ahora)))
-                .map(l -> new MesaComensalResponse.MiLlamado(
-                        l.getEstado(),
-                        l.getMotivo(),
-                        l.getCreadoEn(),
-                        l.getEstado() == EstadoLlamado.PENDIENTE ? l.ultimoAviso().plus(RECORDAR_CADA) : null))
-                .orElse(null);
+        Llamado ultimo = llamados.findFirstByIdComensalOrderByIdDesc(idComensal).orElse(null);
+        MesaComensalResponse.MiLlamado mio = null;
+        if (ultimo != null
+                && (ultimo.activo()
+                        || (ultimo.getEstado() == EstadoLlamado.ATENDIDO
+                                && ultimo.getTerminadoEn().plus(ATENDIDO_VISIBLE).isAfter(ahora)))) {
+            mio = new MesaComensalResponse.MiLlamado(
+                    ultimo.getEstado(),
+                    ultimo.getMotivo(),
+                    ultimo.getCreadoEn(),
+                    ultimo.getEstado() == EstadoLlamado.PENDIENTE
+                            ? segundos(Duration.between(ahora, ultimo.ultimoAviso().plus(RECORDAR_CADA)))
+                            : null);
+        }
+        return new ParaElComensal(mio, segundos(esperaParaLlamar(ultimo, ahora)));
     }
 
-    /**
-     * Cuántos segundos faltan para poder llamar otra vez (0 si ya puede). La hoja de la campana lo muestra
-     * antes de tocar, con cuenta regresiva. Se envían segundos y no una hora, para no depender del reloj
-     * del celular.
-     */
-    @Transactional(readOnly = true)
-    public int segundosParaLlamar(Long idComensal) {
-        Duration espera = esperaParaLlamar(llamados.findFirstByIdComensalOrderByIdDesc(idComensal).orElse(null), reloj.instant());
-        // Hacia arriba: con 0,4 s de espera, todavía no se puede.
+    /** Su llamado y la espera para llamar, para {@link MesaComensalResponse}. */
+    public record ParaElComensal(MesaComensalResponse.MiLlamado miLlamado, int segundosParaLlamar) {
+    }
+
+    /** Hacia arriba y nunca negativo: con 0,4 s de espera, todavía no se puede. */
+    private static int segundos(Duration espera) {
         return espera.isPositive() ? (int) Math.ceil(espera.toMillis() / 1000.0) : 0;
     }
 
@@ -246,7 +256,13 @@ public class LlamadoService {
     }
 
     // ---------------------------------------------------------------------------------------------
-    // Al quitar a la persona o cerrar la mesa (quien llama ya tiene la mesa bloqueada)
+    // Al confirmar o quitar a la persona y al cerrar la mesa (quien llama ya tiene la mesa bloqueada)
+
+    /** El mesero confirmó a estas personas: sus llamados dejan de contar como de alguien sin confirmar. */
+    @Transactional
+    public void personasConfirmadas(Collection<Long> idsComensales) {
+        llamados.findByIdComensalInAndSinConfirmarTrue(idsComensales).forEach(Llamado::personaConfirmada);
+    }
 
     public void descartarDe(Comensal comensal, Instant ahora) {
         llamados.findByIdComensalAndEstadoIn(comensal.getId(), EstadoLlamado.ACTIVOS).forEach(l -> l.descartar(ahora));

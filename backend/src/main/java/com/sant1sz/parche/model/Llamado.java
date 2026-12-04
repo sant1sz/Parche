@@ -74,6 +74,18 @@ public class Llamado {
         this.creadoEn = ahora;
     }
 
+    /** Pidió de nuevo con un motivo mientras nadie va: se queda el último motivo elegido. */
+    public void cambiarMotivo(MotivoLlamado nuevo) {
+        if (estado == EstadoLlamado.PENDIENTE && nuevo != null) {
+            motivo = nuevo;
+        }
+    }
+
+    /** El mesero confirmó a la persona: este llamado deja de contar en los límites de quien no está confirmado. */
+    public void personaConfirmada() {
+        sinConfirmar = false;
+    }
+
     /** "Recordar al mesero": vuelve a sonar donde el mesero, sin cambiar su lugar en la lista. */
     public void recordar(Instant ahora) {
         exigirEstado(EstadoLlamado.PENDIENTE);

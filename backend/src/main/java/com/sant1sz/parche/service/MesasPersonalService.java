@@ -152,6 +152,7 @@ public class MesasPersonalService {
         }
         Instant ahora = reloj.instant();
         pedidos.forEach(id -> deLaSesion.get(id).confirmar(usuario.id(), ahora));
+        llamados.personasConfirmadas(pedidos);
         sesion.registrarActividad(ahora);
         avisos.publishEvent(new AvisoTiempoReal.CambioEnMesa(sesion.getIdNegocio(), sesion.getId()));
         // Sus pedidos retenidos llegan ahora a la cocina.

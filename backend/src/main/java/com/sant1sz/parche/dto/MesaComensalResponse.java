@@ -29,9 +29,10 @@ public record MesaComensalResponse(
         int segundosParaLlamar) {
 
     /**
-     * @param recordarDesde desde cuándo puede tocar "Recordar al mesero" (solo si nadie ha dicho "Voy")
+     * @param segundosParaRecordar en cuántos segundos puede tocar "Recordar al mesero" (0 si ya puede);
+     *     null si alguien ya dijo "Voy" o el llamado terminó
      */
-    public record MiLlamado(EstadoLlamado estado, MotivoLlamado motivo, Instant creadoEn, Instant recordarDesde) {
+    public record MiLlamado(EstadoLlamado estado, MotivoLlamado motivo, Instant creadoEn, Integer segundosParaRecordar) {
     }
 
     /**

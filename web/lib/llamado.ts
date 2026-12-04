@@ -13,8 +13,8 @@ export type MiLlamado = {
   estado: EstadoLlamado;
   motivo: MotivoLlamado | null;
   creadoEn: string;
-  /** Desde cuándo puede "Recordar al mesero"; null si ya alguien dijo "Voy". */
-  recordarDesde: string | null;
+  /** En cuántos segundos puede "Recordar al mesero", contados desde que llegó la mesa (0 si ya puede); null si ya alguien dijo "Voy". */
+  segundosParaRecordar: number | null;
 };
 
 /** Un llamado sin resolver, visto por el mesero. */

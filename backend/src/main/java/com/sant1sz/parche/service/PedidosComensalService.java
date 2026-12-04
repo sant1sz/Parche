@@ -300,6 +300,7 @@ public class PedidosComensalService {
                 .filter(c -> c.getId().equals(actual.idComensal()) && !c.retirado())
                 .findFirst()
                 .orElseThrow(ComensalSinSesionException::yaNoEstas);
+        LlamadoService.ParaElComensal campana = llamados.paraElComensal(yo.getId());
         return new MesaComensalResponse(
                 sesion.getId(),
                 sesion.getEstado(),
@@ -308,8 +309,8 @@ public class PedidosComensalService {
                 personas,
                 personas.stream().mapToLong(MesaComensalResponse.Persona::totalPedido).sum(),
                 miParte(yo.getId()),
-                llamados.miLlamado(yo.getId()),
-                llamados.segundosParaLlamar(yo.getId()));
+                campana.miLlamado(),
+                campana.segundosParaLlamar());
     }
 
     /** Para el pie del menú: con la parte cubierta, no se ofrece "Pagar mi parte". */
