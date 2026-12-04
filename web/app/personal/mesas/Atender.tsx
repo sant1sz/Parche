@@ -34,6 +34,14 @@ export function HojaAbrirMesa({ alAbrir, alCerrar }: { alAbrir: (mesa: MesaPerso
   const [mesas, setMesas] = useState<MesaDelLocal[] | null>(null);
   const [ocupado, setOcupado] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Si el mesero cierra la hoja mientras la mesa se abre, al volver la respuesta no se abre otra hoja.
+  const abierta = useRef(true);
+  useEffect(
+    () => () => {
+      abierta.current = false;
+    },
+    [],
+  );
 
   async function cargar() {
     try {
@@ -53,7 +61,8 @@ export function HojaAbrirMesa({ alAbrir, alCerrar }: { alAbrir: (mesa: MesaPerso
     setOcupado(mesa.idMesa);
     setError(null);
     try {
-      alAbrir(await abrirMesa(mesa.idMesa));
+      const nueva = await abrirMesa(mesa.idMesa);
+      if (abierta.current) alAbrir(nueva);
     } catch (e) {
       setError(mensajeDe(e));
       // Alguien la abrió mientras tanto (escaneando u otro mesero): la cuadrícula se pone al día.
@@ -187,7 +196,7 @@ export function HojaAgregarPersona({
                 <span className="truncate text-heading">{c.nombre}</span>
                 <span className="text-small text-ink-muted">{estadoDePersona(c)}</span>
               </div>
-              {c.confirmado && (
+              {c.confirmado && mesa.estado === "ABIERTA" && (
                 <Link href={rutaPedir(mesa.idSesion, c.id)} className="flex h-11 shrink-0 items-center rounded-md bg-surface px-3 text-label">
                   Pedir
                 </Link>

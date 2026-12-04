@@ -6,10 +6,12 @@ import {
   agotadosDe,
   cantidadDe,
   conNota,
+  esParteDe,
   fijar,
   lineasDelArmado,
   nombreDeNuevaParte,
   paraEnviar,
+  parteAparteDe,
   sumar,
   textoDeCantidad,
   totalDe,
@@ -88,4 +90,26 @@ test("el nombre de la parte aparte, igual que en el servidor", () => {
   const largo = "María Fernanda de los Ángeles Restrepo O";
   const parte = nombreDeNuevaParte(largo, [largo]);
   assert.ok(parte.length <= 40 && parte.endsWith(" (2)"));
+});
+
+test("las partes apartes de Ana, igual que en el servidor", () => {
+  assert.equal(esParteDe("Ana (2)", "Ana"), true);
+  assert.equal(esParteDe("Ana (3)", "Ana (2)"), true);
+  assert.equal(esParteDe("Ana", "Ana"), false);
+  assert.equal(esParteDe("Ana (1)", "Ana"), false);
+  assert.equal(esParteDe("Anita (2)", "Ana"), false);
+});
+
+test("lo nuevo suma a la parte aparte sin pagar; si ya se pagó, abre la siguiente", () => {
+  const ana = { nombre: "Ana", sinCelular: false, parte: "PAGADO" as const };
+  const ana2 = (parte: "SIN_PAGAR" | "POR_CONFIRMAR" | "PAGADO" | null) => ({ nombre: "Ana (2)", sinCelular: true, parte });
+  assert.equal(parteAparteDe("Ana", [ana], ["Ana"]), "Ana (2)");
+  assert.equal(parteAparteDe("Ana", [ana, ana2("SIN_PAGAR")], ["Ana", "Ana (2)"]), "Ana (2)");
+  assert.equal(parteAparteDe("Ana", [ana, ana2(null)], ["Ana", "Ana (2)"]), "Ana (2)");
+  assert.equal(parteAparteDe("Ana", [ana, ana2("POR_CONFIRMAR")], ["Ana", "Ana (2)"]), "Ana (3)");
+  assert.equal(parteAparteDe("Ana (2)", [ana, ana2("PAGADO")], ["Ana", "Ana (2)"]), "Ana (3)");
+  // Alguien que escaneó y se llama "Ana (2)" no es una parte aparte.
+  assert.equal(parteAparteDe("Ana", [ana, { ...ana2("SIN_PAGAR"), sinCelular: false }], ["Ana", "Ana (2)"]), "Ana (3)");
+  // "Ana (2)" ya no está, pero su parte sigue en la cuenta: el nombre no se repite.
+  assert.equal(parteAparteDe("Ana", [ana], ["Ana", "Ana (2)"]), "Ana (3)");
 });

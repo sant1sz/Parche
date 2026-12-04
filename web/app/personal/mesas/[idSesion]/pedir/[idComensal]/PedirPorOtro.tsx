@@ -19,7 +19,7 @@ import {
   cantidadDe,
   fijar,
   lineasDelArmado,
-  nombreDeNuevaParte,
+  parteAparteDe,
   paraEnviar,
   sumar,
   totalDe,
@@ -49,8 +49,6 @@ export function PedirPorOtro({ idSesion, idComensal }: { idSesion: number; idCom
   const [hoja, setHoja] = useState<HojaAbierta>(null);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // El servidor dijo que su parte ya está paga (alguien pagó mientras se armaba el pedido).
-  const [partePagaAhora, setPartePagaAhora] = useState(false);
   // A nombre de quién quedó el último pedido enviado.
   const [enviado, setEnviado] = useState<string | null>(null);
 
@@ -86,7 +84,6 @@ export function PedirPorOtro({ idSesion, idComensal }: { idSesion: number; idCom
       setArmado({});
       setHoja(null);
       setError(null);
-      setPartePagaAhora(false);
       setEnviado(null);
     };
   }, [cargar]);
@@ -128,11 +125,17 @@ export function PedirPorOtro({ idSesion, idComensal }: { idSesion: number; idCom
   const cantidad = cantidadDe(lineas);
   const total = totalDe(lineas);
   const parte = mesa.cuenta.partes.find((p) => p.idComensal === idComensal);
-  // Su parte ya está paga (o por confirmar): lo nuevo va como una parte aparte, "Ana (2)".
-  const nuevaParte = partePagaAhora || (parte !== undefined && parte.estado !== "SIN_PAGAR");
-  const nombreParte = nombreDeNuevaParte(
+  // Su parte ya tiene un pago (confirmado o por confirmar): lo nuevo va a una parte aparte, "Ana (2)". Si
+  // alguien paga mientras se arma el pedido, el servidor responde 409 y la mesa se vuelve a cargar.
+  const nuevaParte = parte !== undefined && parte.estado !== "SIN_PAGAR";
+  const nombreParte = parteAparteDe(
     persona.nombre,
-    mesa.comensales.map((c) => c.nombre),
+    mesa.comensales.map((c) => ({
+      nombre: c.nombre,
+      sinCelular: c.sinCelular,
+      parte: mesa.cuenta.partes.find((p) => p.idComensal === c.id)?.estado ?? null,
+    })),
+    [...mesa.comensales.map((c) => c.nombre), ...mesa.cuenta.partes.map((p) => p.nombre)],
   );
 
   async function enviar() {
@@ -140,19 +143,14 @@ export function PedirPorOtro({ idSesion, idComensal }: { idSesion: number; idCom
     setError(null);
     try {
       const nueva = await pedirPor(idSesion, idComensal, paraEnviar(lineas), nuevaParte);
-      // Como parte aparte, el pedido quedó a nombre de la persona nueva: la última que llegó a la mesa.
-      const aNombreDe = nuevaParte
-        ? nueva.comensales.reduce((ultima, c) => (c.id > ultima.id ? c : ultima)).nombre
-        : persona!.nombre;
+      const aNombreDe = nuevaParte ? nombreParte : persona!.nombre;
       setCarga((c) => (c.tipo === "listo" ? { ...c, mesa: nueva } : c));
       setArmado({});
       setHoja(null);
-      setPartePagaAhora(false);
       setEnviado(aNombreDe);
       window.scrollTo(0, 0);
     } catch (e) {
       setError(e instanceof ErrorApi ? e.message : "No pudimos enviarlo. Intenta de nuevo.");
-      if (e instanceof ErrorApi && e.codigo === "PARTE_PAGADA") setPartePagaAhora(true);
       // Un producto agotado, la cuenta pedida o la mesa cerrada: se trae todo como está ahora.
       if (e instanceof ErrorApi && (e.status === 409 || e.status === 404)) void cargar();
     } finally {
@@ -203,7 +201,10 @@ export function PedirPorOtro({ idSesion, idComensal }: { idSesion: number; idCom
           {nuevaParte && (
             <p className="flex items-start gap-3 text-body">
               <ReceiptText size={20} strokeWidth={2} aria-hidden="true" className="mt-0.5 shrink-0 text-ink-muted" />
-              La parte de {persona.nombre} ya está paga. Lo que pidas irá a una parte aparte: {nombreParte}.
+              {parte.estado === "POR_CONFIRMAR"
+                ? `La parte de ${persona.nombre} tiene un pago por confirmar.`
+                : `La parte de ${persona.nombre} ya está paga.`}{" "}
+              Lo que pidas irá a una parte aparte: {nombreParte}.
             </p>
           )}
         </section>

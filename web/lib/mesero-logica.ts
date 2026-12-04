@@ -69,10 +69,34 @@ export function paraEnviar(lineas: LineaArmada[]): LineaParaEnviar[] {
  * "Ana (2)"; si ya existe, "Ana (3)". De "Ana (2)" también sale "Ana (3)". Cabe en 40 caracteres.
  */
 export function nombreDeNuevaParte(nombre: string, enLaMesa: string[]): string {
-  const base = nombre.replace(/ \(\d+\)$/, "");
   for (let numero = 2; ; numero++) {
-    const sufijo = ` (${numero})`;
-    const recortada = base.length + sufijo.length > 40 ? base.slice(0, 40 - sufijo.length).trim() : base;
-    if (!enLaMesa.includes(recortada + sufijo)) return recortada + sufijo;
+    const candidata = conNumero(nombre, numero);
+    if (!enLaMesa.includes(candidata)) return candidata;
   }
+}
+
+/** ¿"Ana (2)" es una parte aparte de "Ana" (o de "Ana (3)")? Igual que en el servidor (MeseroService.esParteDe). */
+export function esParteDe(candidata: string, nombre: string): boolean {
+  const sufijo = candidata.match(/ \((\d{1,3})\)$/);
+  if (!sufijo) return false;
+  const numero = Number(sufijo[1]);
+  return numero >= 2 && candidata === conNumero(nombre, numero);
+}
+
+function conNumero(nombre: string, numero: number): string {
+  const base = nombre.replace(/ \(\d+\)$/, "");
+  const sufijo = ` (${numero})`;
+  return (base.length + sufijo.length > 40 ? base.slice(0, 40 - sufijo.length).trim() : base) + sufijo;
+}
+
+type PersonaParaParte = { nombre: string; sinCelular: boolean; parte: "SIN_PAGAR" | "POR_CONFIRMAR" | "PAGADO" | null };
+
+/**
+ * A nombre de quién va lo que el mesero pide para alguien cuya parte ya tiene un pago, igual que en el
+ * servidor: su parte aparte que sigue sin pagar, si la hay; si no, una nueva. `nombresVistos`: quienes
+ * están en la mesa y las partes de la cuenta (también las de quien ya se fue).
+ */
+export function parteAparteDe(nombre: string, enLaMesa: PersonaParaParte[], nombresVistos: string[]): string {
+  const abierta = enLaMesa.find((p) => p.sinCelular && p.parte !== "POR_CONFIRMAR" && p.parte !== "PAGADO" && esParteDe(p.nombre, nombre));
+  return abierta ? abierta.nombre : nombreDeNuevaParte(nombre, nombresVistos);
 }

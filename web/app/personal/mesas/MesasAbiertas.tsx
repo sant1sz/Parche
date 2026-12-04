@@ -385,6 +385,10 @@ function TarjetaMesa({
   }
 
   const pendientes = mesa.comensales.filter((c) => !c.confirmado);
+  // Pagada, sin nada pendiente y sin nadie por confirmar: lo que sigue es cerrarla, y "Cerrar mesa" pasa a
+  // ser la acción principal de la tarjeta (docs/diseno, "Acciones en listas del personal").
+  const listaParaCerrar = mesa.cuenta.total > 0 && mesa.cuenta.pagada && mesa.porConfirmar === 0 && pendientesConocidos(mesa) === null;
+  const estiloCerrar = listaParaCerrar ? "bg-ink text-on-ink" : "bg-surface";
 
   return (
     <li className="flex flex-col gap-4 rounded-lg border border-line p-5" aria-labelledby={`mesa-${mesa.idSesion}`}>
@@ -664,7 +668,7 @@ function TarjetaMesa({
                     }
                   })
                 }
-                className="h-12 flex-1 rounded-lg bg-surface px-4 text-label"
+                className={`h-12 flex-1 rounded-lg px-4 text-label ${estiloCerrar}`}
               >
                 Sí, cerrar
               </button>
@@ -674,7 +678,7 @@ function TarjetaMesa({
             </div>
           </div>
         ) : (
-          <button type="button" onClick={() => setPreguntando("cerrar")} className="h-12 rounded-lg bg-surface px-4 text-label">
+          <button type="button" onClick={() => setPreguntando("cerrar")} className={`h-12 rounded-lg px-4 text-label ${estiloCerrar}`}>
             Cerrar mesa
           </button>
         )}
