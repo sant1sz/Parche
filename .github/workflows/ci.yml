@@ -62,6 +62,12 @@ jobs:
       - name: Instalar dependencias
         run: npm ci
 
+      # Solo lo que va a producción, y desde severidad alta: una vulnerabilidad en una herramienta
+      # de desarrollo no frena el CI. Las de Maven las avisa Dependabot (Dependency-Check queda para
+      # el bloque de seguridad).
+      - name: Auditar dependencias
+        run: npm audit --omit=dev --audit-level=high
+
       # app/tokens.css y lib/tokens.ts se generan desde docs/diseno/tokens.json: deben estar al día.
       - name: Verificar tokens de diseño
         run: npm run tokens:check

@@ -454,7 +454,9 @@ npm run build
 
 ## CI
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) corre en cada pull request y en cada push a `main`, con dos jobs: el backend (`./mvnw verify`, con Testcontainers) y la web (`npm ci`, verificación de tokens, lint, pruebas y build).
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) corre en cada pull request y en cada push a `main`, con dos jobs: el backend (`./mvnw verify`, con Testcontainers) y la web (`npm ci`, `npm audit --omit=dev --audit-level=high`, verificación de tokens, lint, pruebas y build). El audit falla con vulnerabilidades altas o críticas en las dependencias de producción de la web; las de desarrollo no lo frenan.
+
+[`.github/dependabot.yml`](.github/dependabot.yml) revisa cada lunes las dependencias de Maven (`backend/`), npm (`web/`) y GitHub Actions. Las actualizaciones menores y de parche de cada ecosistema llegan juntas en un solo PR, las mayores una por PR, con un tope de 3 PR abiertos por ecosistema (2 para Actions). Cada PR de Dependabot pasa por el mismo CI antes de fusionarse.
 
 ## Licencia
 
