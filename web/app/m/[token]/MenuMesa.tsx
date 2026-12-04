@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleAlert, CircleCheck, Clock, Minus, Plus, ReceiptText } from "lucide-react";
+import { Bell, CircleAlert, CircleCheck, Clock, Minus, Plus, ReceiptText } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Avatar, colorRelativo, type ColorComensal } from "@/components/Avatar";
 import { Hoja } from "@/components/Hoja";
@@ -13,6 +13,10 @@ import { seccionActiva } from "@/lib/seccion-activa";
 import { type Comprobacion } from "@/lib/en-vivo";
 import { useEnVivo } from "@/lib/use-en-vivo";
 import { HojaCuenta } from "./HojaCuenta";
+import { HojaLlamado } from "./HojaLlamado";
+import { IconoDelLlamado } from "./IconoDelLlamado";
+import { cancelarLlamado, llamarAlMesero, recordarLlamado } from "@/lib/llamado";
+import { estadoDelLlamado, llamadoActivo } from "@/lib/llamado-logica";
 import {
   agregarAlCarrito,
   cambiarItem,
@@ -36,7 +40,8 @@ type Hojas =
   | { tipo: "producto"; producto: ProductoMenu; item?: ItemMesa }
   | { tipo: "pedido" }
   | { tipo: "mesa" }
-  | { tipo: "cuenta" };
+  | { tipo: "cuenta" }
+  | { tipo: "llamado" };
 
 type Aviso = { texto: string; error: boolean } | null;
 
@@ -270,6 +275,12 @@ export function MenuMesa({ negocio, numeroMesa, alTerminar, alSalir }: Props) {
               {mesa.miParte === "PAGADO" ? "Tu parte está paga" : "Tu pago está por confirmar"}
             </p>
           )}
+          {mesa.miLlamado && (
+            <p className="flex items-center gap-2 text-small text-ink">
+              <IconoDelLlamado estado={mesa.miLlamado.estado} tamano={18} />
+              {estadoDelLlamado(mesa.miLlamado)}
+            </p>
+          )}
           <div className="flex gap-3">
             <button
               type="button"
@@ -277,6 +288,18 @@ export function MenuMesa({ negocio, numeroMesa, alTerminar, alSalir }: Props) {
               className={`h-14 rounded-lg bg-surface px-4 text-label text-ink ${yo.carrito.length > 0 && abierta && !cubierta ? "shrink-0" : "flex-1"}`}
             >
               La mesa
+            </button>
+            {/* Llamar al mesero: secundario, sin accent (docs/diseno, "Llamar al mesero"). */}
+            <button
+              type="button"
+              onClick={() => setHoja({ tipo: "llamado" })}
+              aria-label={llamadoActivo(mesa.miLlamado) ? `Llamar al mesero. ${estadoDelLlamado(mesa.miLlamado)}` : "Llamar al mesero"}
+              className="relative flex size-14 shrink-0 items-center justify-center rounded-lg bg-surface text-ink"
+            >
+              <Bell size={22} strokeWidth={2} aria-hidden="true" />
+              {llamadoActivo(mesa.miLlamado) && (
+                <span aria-hidden="true" className="absolute top-2.5 right-2.5 size-2.5 rounded-full bg-ink" />
+              )}
             </button>
             {cubierta ? (
               // Con la parte cubierta no se ofrece pagar; las partes de otros se cubren desde la cuenta.
@@ -309,6 +332,23 @@ export function MenuMesa({ negocio, numeroMesa, alTerminar, alSalir }: Props) {
           </div>
         </div>
       </footer>
+
+      {hoja?.tipo === "llamado" && (
+        <HojaLlamado
+          llamado={mesa.miLlamado}
+          ocupado={ocupado}
+          alCerrar={() => setHoja(null)}
+          alLlamar={async (motivo) => {
+            if (await hacer(() => llamarAlMesero(motivo))) setHoja(null);
+          }}
+          alRecordar={async () => {
+            if (await hacer(() => recordarLlamado(), "Le recordamos al mesero.")) setHoja(null);
+          }}
+          alCancelar={async () => {
+            if (await hacer(() => cancelarLlamado())) setHoja(null);
+          }}
+        />
+      )}
 
       {hoja?.tipo === "producto" && (
         <HojaProducto

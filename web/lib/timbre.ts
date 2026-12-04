@@ -1,8 +1,9 @@
 "use client";
 
-// Aviso sonoro de la cocina, generado con Web Audio (sin archivos ni dependencias). Los navegadores
-// no dejan sonar nada hasta que la persona toca la pantalla: por eso la cocina empieza con "Empezar
-// turno", que llama a activar() dentro de ese toque.
+// Avisos sonoros de la cocina y de los llamados al mesero, generados con Web Audio (sin archivos ni
+// dependencias). Los navegadores no dejan sonar nada hasta que la persona toca la pantalla: por eso
+// la cocina empieza con "Empezar turno" y la vista de mesas tiene "Activar sonido", que llaman a
+// activarTimbre() dentro de ese toque.
 
 let contexto: AudioContext | null = null;
 
@@ -22,11 +23,28 @@ export async function activarTimbre(): Promise<boolean> {
   }
 }
 
+/** Si el audio está activo. El sistema puede suspenderlo (por ejemplo, al bloquear la pantalla). */
+export function timbreActivo(): boolean {
+  return contexto?.state === "running";
+}
+
 /** Dos tonos cortos y claros, que se oyen sobre el ruido de una cocina sin ser molestos. */
 export function sonarTimbre(): void {
+  tonos([880, 1320]);
+}
+
+/**
+ * Llamado al mesero: tres tonos (agudo, grave, agudo), distintos del timbre de la cocina para no
+ * confundirlos. Solo suena con la vista abierta y la pantalla encendida.
+ */
+export function sonarLlamado(): void {
+  tonos([1320, 990, 1320]);
+}
+
+function tonos(frecuencias: number[]): void {
   if (!contexto || contexto.state !== "running") return;
   const inicio = contexto.currentTime;
-  for (const [i, frecuencia] of [880, 1320].entries()) {
+  for (const [i, frecuencia] of frecuencias.entries()) {
     const oscilador = contexto.createOscillator();
     const volumen = contexto.createGain();
     oscilador.type = "sine";

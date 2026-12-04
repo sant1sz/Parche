@@ -82,7 +82,7 @@ test("Otro valor: pesos enteros, se aceptan puntos y el signo", () => {
 function mesa(cuenta: Partial<MesaPersonal["cuenta"]>, pedidos = 0): MesaPersonal {
   return {
     idSesion: 1, numeroMesa: 6, estado: "ABIERTA", abiertaEn: "", ultimaActividadEn: "", revisar: false, porConfirmar: 0,
-    pedidosPorConfirmar: 0, comensales: [],
+    pedidosPorConfirmar: 0, comensales: [], llamados: [],
     pedidos: Array.from({ length: pedidos }, (_, i) => ({ id: i, estado: "RECIBIDO" as const, idComensal: 1, comensal: "Ana", lineas: [] })),
     cuenta: { total: 0, pagado: 0, porConfirmar: 0, pendiente: 0, pagada: false, partes: [], pagos: [], rechazados: [], ...cuenta },
   };
