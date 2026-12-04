@@ -17,6 +17,9 @@ public interface MesaRepository extends JpaRepository<Mesa, Long> {
             """)
     Optional<Mesa> buscarActivaPorToken(String token);
 
+    /** Las mesas activas del negocio, por número: para "Abrir mesa". */
+    List<Mesa> findByNegocioIdAndActivaTrueOrderByNumeroAsc(Long idNegocio);
+
     /**
      * Bloquea la fila de la mesa (solo esa fila) hasta el fin de la transacción. Así, si dos personas
      * escanean a la vez, no se abren dos sesiones ni se repite el orden de llegada.

@@ -36,6 +36,10 @@ public class SesionMesa {
     @Column(name = "abierta_en", nullable = false)
     private Instant abiertaEn;
 
+    /** El mesero que la abrió sin escaneo (V7). Nulo si la abrió el primero en escanear. */
+    @Column(name = "abierta_por")
+    private Long abiertaPor;
+
     @Column(name = "cuenta_pedida_en")
     private Instant cuentaPedidaEn;
 
@@ -61,6 +65,17 @@ public class SesionMesa {
         this.idMesa = idMesa;
         this.abiertaEn = ahora;
         this.ultimaActividadEn = ahora;
+    }
+
+    /** Una mesa que abre el mesero sin que nadie escanee (V7). */
+    public static SesionMesa abiertaPorMesero(Long idNegocio, Long idMesa, Long idUsuario, Instant ahora) {
+        SesionMesa sesion = new SesionMesa(idNegocio, idMesa, ahora);
+        sesion.abiertaPor = Objects.requireNonNull(idUsuario, "Falta quién abre la mesa.");
+        return sesion;
+    }
+
+    public Long getAbiertaPor() {
+        return abiertaPor;
     }
 
     public void registrarActividad(Instant ahora) {

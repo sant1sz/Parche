@@ -98,15 +98,7 @@ public class MesaService {
                 .orElseThrow(() -> new RecursoNoEncontradoException(MESA_NO_ENCONTRADA));
         mesas.bloquear(mesa.getId());
 
-        SesionMesa sesion = sesiones.findFirstByIdMesaAndEstadoNot(mesa.getId(), EstadoSesion.CERRADA).orElse(null);
-        if (sesion != null && abandonada(sesion, ahora)) {
-            sesion.cerrarPorInactividad(ahora);
-            llamados.descartarDeSesion(sesion.getId(), ahora);
-            avisos.publishEvent(new AvisoTiempoReal.MesaTerminada(sesion.getIdNegocio(), sesion.getId()));
-            // Antes de abrir la nueva: la base admite una sola sesión sin cerrar por mesa.
-            sesiones.flush();
-            sesion = null;
-        }
+        SesionMesa sesion = sesionVigenteBloqueada(mesa.getId(), ahora);
         if (sesion == null) {
             sesion = sesiones.saveAndFlush(new SesionMesa(mesa.getNegocio().getId(), mesa.getId(), ahora));
         }
@@ -227,6 +219,24 @@ public class MesaService {
                 enLaMesa.stream()
                         .map(c -> new SesionComensalResponse.Persona(c.getId(), c.getNombre(), c.getOrden()))
                         .toList());
+    }
+
+    /**
+     * Con la fila de la mesa ya bloqueada: su sesión vigente, o null si no tiene. Si la que tenía estaba
+     * abandonada, la cierra por inactividad (sus conexiones se cortan y sus llamados se descartan), para
+     * que se pueda abrir otra. Lo usan el escaneo y "Abrir mesa" del mesero.
+     */
+    SesionMesa sesionVigenteBloqueada(Long idMesa, Instant ahora) {
+        SesionMesa sesion = sesiones.findFirstByIdMesaAndEstadoNot(idMesa, EstadoSesion.CERRADA).orElse(null);
+        if (sesion != null && abandonada(sesion, ahora)) {
+            sesion.cerrarPorInactividad(ahora);
+            llamados.descartarDeSesion(sesion.getId(), ahora);
+            avisos.publishEvent(new AvisoTiempoReal.MesaTerminada(sesion.getIdNegocio(), sesion.getId()));
+            // Antes de abrir la nueva: la base admite una sola sesión sin cerrar por mesa.
+            sesiones.flush();
+            return null;
+        }
+        return sesion;
     }
 
     /** La sesión no cerrada de la mesa, si no está abandonada. No cambia datos. */
