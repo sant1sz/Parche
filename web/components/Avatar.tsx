@@ -9,7 +9,7 @@ import { iniciales } from "@/lib/iniciales";
 export type ColorComensal = "accent" | "comensal-2" | "comensal-3";
 
 // Clases completas y literales para que Tailwind las detecte.
-const RELLENO: Record<ColorComensal, string> = {
+export const RELLENO: Record<ColorComensal, string> = {
   accent: "bg-accent",
   "comensal-2": "bg-comensal-2",
   "comensal-3": "bg-comensal-3",

@@ -43,7 +43,7 @@ public class ConflictoException extends RuntimeException {
     /** Quien ya está cubierto por un pago no puede pedir más: su parte no se puede cobrar dos veces. */
     public static ConflictoException partePagada() {
         return new ConflictoException("PARTE_PAGADA",
-                "Tu parte ya está paga. Para pedir algo más, habla con el mesero.");
+                "Ya pagaste tu parte. Para pedir algo más, llama al mesero.");
     }
 
     public static ConflictoException pedidoPagado() {
