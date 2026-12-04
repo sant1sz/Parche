@@ -12,6 +12,8 @@ import {
   motivoEscrito,
   primerNombre,
   puedeRecordar,
+  segundosRestantes,
+  textoDeEspera,
   tituloDeMesas,
 } from "./llamado-logica.ts";
 
@@ -75,4 +77,15 @@ test("textos: motivo, título de la pestaña y primer nombre", () => {
   assert.equal(tituloDeMesas(0), "Mesas abiertas");
   assert.equal(tituloDeMesas(2), "(2) Llamados · Mesas abiertas");
   assert.equal(primerNombre("Andrés Gómez"), "Andrés");
+});
+
+test("cuenta regresiva para volver a llamar después de cancelar", () => {
+  const limite = T0 + 30_000;
+  assert.equal(segundosRestantes(limite, T0), 30);
+  assert.equal(segundosRestantes(limite, T0 + 5_000), 25);
+  assert.equal(textoDeEspera(segundosRestantes(limite, T0 + 5_000)), "Podrás llamar de nuevo en 25 s");
+  // Con 0,4 s todavía no; al llegar al límite, ya.
+  assert.equal(segundosRestantes(limite, T0 + 29_600), 1);
+  assert.equal(segundosRestantes(limite, T0 + 30_000), 0);
+  assert.equal(segundosRestantes(limite, T0 + 45_000), 0);
 });

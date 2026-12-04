@@ -64,6 +64,8 @@ export type MesaComensal = {
   miParte: "SIN_PAGAR" | "POR_CONFIRMAR" | "PAGADO";
   /** Su llamado al mesero activo, o el último atendido hace poco; null si no hay. */
   miLlamado: MiLlamado | null;
+  /** Cuántos segundos faltan para poder llamar otra vez (solo después de cancelar); 0 si ya puede. */
+  segundosParaLlamar: number;
 };
 
 export const menuComensal = () => pedirApi<MenuComensal>("/comensal/menu");

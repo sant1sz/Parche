@@ -41,6 +41,19 @@ export function puedeRecordar(llamado: MiLlamado | null, ahora: number): boolean
   return llamado?.estado === "PENDIENTE" && llamado.recordarDesde !== null && ahora >= Date.parse(llamado.recordarDesde);
 }
 
+/**
+ * Segundos que faltan para poder llamar otra vez, contados desde que llegó la mesa (el servidor manda
+ * segundos, no una hora: no depende del reloj del celular). Hacia arriba: con 0,4 s, todavía no.
+ */
+export function segundosRestantes(limite: number, ahora: number): number {
+  return Math.max(0, Math.ceil((limite - ahora) / 1000));
+}
+
+/** La espera no es un error: se escribe en ink-muted, sin ícono de alerta. */
+export function textoDeEspera(segundos: number): string {
+  return `Podrás llamar de nuevo en ${segundos} s`;
+}
+
 export type LlamadoConMesa = LlamadoMesa & { numeroMesa: number; idSesion: number };
 
 /** Los llamados de todas las mesas, del más antiguo al más nuevo. */

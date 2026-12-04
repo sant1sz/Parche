@@ -59,6 +59,8 @@ export function MenuMesa({ negocio, numeroMesa, alTerminar, alSalir }: Props) {
   const [menu, setMenu] = useState<MenuComensal | null>(null);
   const [mesa, setMesa] = useState<MesaComensal | null>(null);
   const [hoja, setHoja] = useState<Hojas>(null);
+  // El error de la hoja de la campana: se muestra dentro de ella.
+  const [errorLlamado, setErrorLlamado] = useState<string | null>(null);
   const [aviso, setAviso] = useState<Aviso>(null);
   const [ocupado, setOcupado] = useState(false);
   const [sinCarga, setSinCarga] = useState(false);
@@ -149,6 +151,35 @@ export function MenuMesa({ negocio, numeroMesa, alTerminar, alSalir }: Props) {
     const t = window.setTimeout(() => setAviso(null), 6000);
     return () => window.clearTimeout(t);
   }, [aviso]);
+
+  /**
+   * Llamar, recordar o cancelar desde la hoja de la campana. Los errores se ven en la hoja, junto al
+   * botón (no en el pie, que queda detrás). Si el servidor pide esperar (LLAMADO_RECIENTE), no es un
+   * error: se trae la mesa y la hoja muestra la cuenta regresiva.
+   */
+  async function hacerEnLaHoja(accion: () => Promise<MesaComensal>, exito?: string) {
+    setOcupado(true);
+    setErrorLlamado(null);
+    cambios.current++;
+    try {
+      const nueva = await accion();
+      cambios.current++;
+      setMesa(nueva);
+      setHoja(null);
+      if (exito) setAviso({ texto: exito, error: false });
+    } catch (e) {
+      if (e instanceof ErrorApi && e.status === 401) {
+        terminar.current(e);
+        return;
+      }
+      if (e instanceof ErrorApi && e.status === 409) void cargarMesa();
+      if (!(e instanceof ErrorApi && e.codigo === "LLAMADO_RECIENTE")) {
+        setErrorLlamado(e instanceof ErrorApi ? e.message : "No pudimos llamar al mesero. Revisa tu conexión e intenta de nuevo.");
+      }
+    } finally {
+      setOcupado(false);
+    }
+  }
 
   async function hacer(accion: () => Promise<MesaComensal>, exito?: string) {
     setOcupado(true);
@@ -292,7 +323,10 @@ export function MenuMesa({ negocio, numeroMesa, alTerminar, alSalir }: Props) {
             {/* Llamar al mesero: secundario, sin accent (docs/diseno, "Llamar al mesero"). */}
             <button
               type="button"
-              onClick={() => setHoja({ tipo: "llamado" })}
+              onClick={() => {
+                setErrorLlamado(null);
+                setHoja({ tipo: "llamado" });
+              }}
               aria-label={llamadoActivo(mesa.miLlamado) ? `Llamar al mesero. ${estadoDelLlamado(mesa.miLlamado)}` : "Llamar al mesero"}
               className="relative flex size-14 shrink-0 items-center justify-center rounded-lg bg-surface text-ink"
             >
@@ -336,17 +370,17 @@ export function MenuMesa({ negocio, numeroMesa, alTerminar, alSalir }: Props) {
       {hoja?.tipo === "llamado" && (
         <HojaLlamado
           llamado={mesa.miLlamado}
+          segundosParaLlamar={mesa.segundosParaLlamar}
+          version={mesa}
           ocupado={ocupado}
-          alCerrar={() => setHoja(null)}
-          alLlamar={async (motivo) => {
-            if (await hacer(() => llamarAlMesero(motivo))) setHoja(null);
+          error={errorLlamado}
+          alCerrar={() => {
+            setErrorLlamado(null);
+            setHoja(null);
           }}
-          alRecordar={async () => {
-            if (await hacer(() => recordarLlamado(), "Le recordamos al mesero.")) setHoja(null);
-          }}
-          alCancelar={async () => {
-            if (await hacer(() => cancelarLlamado())) setHoja(null);
-          }}
+          alLlamar={(motivo) => void hacerEnLaHoja(() => llamarAlMesero(motivo))}
+          alRecordar={() => void hacerEnLaHoja(() => recordarLlamado(), "Le recordamos al mesero.")}
+          alCancelar={() => void hacerEnLaHoja(() => cancelarLlamado())}
         />
       )}
 

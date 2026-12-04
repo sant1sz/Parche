@@ -308,7 +308,8 @@ public class PedidosComensalService {
                 personas,
                 personas.stream().mapToLong(MesaComensalResponse.Persona::totalPedido).sum(),
                 miParte(yo.getId()),
-                llamados.miLlamado(yo.getId()));
+                llamados.miLlamado(yo.getId()),
+                llamados.segundosParaLlamar(yo.getId()));
     }
 
     /** Para el pie del menú: con la parte cubierta, no se ofrece "Pagar mi parte". */

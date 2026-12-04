@@ -1,46 +1,77 @@
 "use client";
 
+import { CircleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Hoja } from "@/components/Hoja";
 import type { MiLlamado, MotivoLlamado } from "@/lib/llamado";
-import { NOMBRE_DEL_MOTIVO, estadoDelLlamado, llamadoActivo, puedeRecordar } from "@/lib/llamado-logica";
+import {
+  NOMBRE_DEL_MOTIVO,
+  estadoDelLlamado,
+  llamadoActivo,
+  puedeRecordar,
+  segundosRestantes,
+  textoDeEspera,
+} from "@/lib/llamado-logica";
 import { IconoDelLlamado } from "./IconoDelLlamado";
 
 const MOTIVOS: MotivoLlamado[] = ["PREGUNTA", "CUBIERTOS", "OTRO"];
 
 /**
  * Llamar al mesero: el motivo (opcional) y "Llamar al mesero"; con un llamado activo, su estado,
- * "Recordar al mesero" (pasados 3 minutos sin "Voy") y "Ya no lo necesito". Docs: docs/diseno,
- * "Llamar al mesero".
+ * "Recordar al mesero" (pasados 3 minutos sin "Voy") y "Ya no lo necesito". Los errores se ven aquí,
+ * junto al botón; la espera después de cancelar no es un error: cuenta regresiva en ink-muted.
+ * Docs: docs/diseno, "Llamar al mesero".
  */
 export function HojaLlamado({
   llamado,
+  segundosParaLlamar,
+  version,
   ocupado,
+  error,
   alLlamar,
   alRecordar,
   alCancelar,
   alCerrar,
 }: {
   llamado: MiLlamado | null;
+  /** Lo que dijo el servidor al traer la mesa ({@link version}). */
+  segundosParaLlamar: number;
+  /** Cambia con cada mesa que llega: la cuenta regresiva empieza de nuevo desde lo que dijo el servidor. */
+  version: unknown;
   ocupado: boolean;
+  error: string | null;
   alLlamar: (motivo: MotivoLlamado | null) => void;
   alRecordar: () => void;
   alCancelar: () => void;
   alCerrar: () => void;
 }) {
   const [motivo, setMotivo] = useState<MotivoLlamado | null>(null);
-  // La hora, para que "Recordar al mesero" aparezca sin cerrar la hoja.
+  // La hora, cada segundo: para la cuenta regresiva y para que "Recordar al mesero" aparezca solo.
   const [ahora, setAhora] = useState(0);
+  // Hasta cuándo hay que esperar para llamar, en el reloj de este celular.
+  const [limite, setLimite] = useState(0);
   useEffect(() => {
     const tic = () => setAhora(Date.now());
     tic();
-    const intervalo = window.setInterval(tic, 5_000);
+    const intervalo = window.setInterval(tic, 1_000);
     return () => window.clearInterval(intervalo);
   }, []);
+  useEffect(() => {
+    const llegada = Date.now();
+    // Cada mesa nueva trae los segundos de ahora: la cuenta sigue desde ahí.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setLimite(llegada + segundosParaLlamar * 1000);
+    setAhora(llegada);
+  }, [segundosParaLlamar, version]);
 
-  const activo = llamadoActivo(llamado);
+  const errorEnLaHoja = error && (
+    <p role="alert" className="flex items-start gap-2 text-small text-danger">
+      <CircleAlert size={18} strokeWidth={2} aria-hidden="true" className="mt-0.5 shrink-0" />
+      {error}
+    </p>
+  );
 
-  if (activo && llamado) {
+  if (llamadoActivo(llamado) && llamado) {
     const recordar = puedeRecordar(llamado, ahora);
     return (
       <Hoja
@@ -48,6 +79,7 @@ export function HojaLlamado({
         alCerrar={alCerrar}
         pie={
           <div className="flex flex-col gap-3">
+            {errorEnLaHoja}
             {recordar && (
               <button
                 type="button"
@@ -80,19 +112,29 @@ export function HojaLlamado({
     );
   }
 
+  const espera = segundosRestantes(limite, ahora);
   return (
     <Hoja
       titulo="Llamar al mesero"
       alCerrar={alCerrar}
       pie={
-        <button
-          type="button"
-          disabled={ocupado}
-          onClick={() => alLlamar(motivo)}
-          className="h-14 w-full rounded-lg bg-ink px-4 text-label text-on-ink disabled:opacity-70"
-        >
-          Llamar al mesero
-        </button>
+        <div className="flex flex-col gap-3">
+          {errorEnLaHoja}
+          {espera > 0 && (
+            <p id="espera-llamado" className="text-small text-ink-muted">
+              {textoDeEspera(espera)}
+            </p>
+          )}
+          <button
+            type="button"
+            disabled={ocupado || espera > 0}
+            aria-describedby={espera > 0 ? "espera-llamado" : undefined}
+            onClick={() => alLlamar(motivo)}
+            className="h-14 w-full rounded-lg bg-ink px-4 text-label text-on-ink disabled:opacity-60"
+          >
+            Llamar al mesero
+          </button>
+        </div>
       }
     >
       <fieldset className="flex flex-col gap-3">

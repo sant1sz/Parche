@@ -86,21 +86,39 @@ class LlamadoTest extends IntegracionTest {
         }
 
         @Test
-        @DisplayName("'Ya no lo necesito' cancela; 30 s después de un llamado terminado se puede volver a llamar")
+        @DisplayName("'Ya no lo necesito' cancela; la mesa dice cuántos segundos faltan para volver a llamar, y a los 30 s se puede")
         void cancelarYEsperar() throws Exception {
             Comensal ana = entrar("Ana");
             confirmar(ana);
             llamar(ana, null);
             mockMvc.perform(post("/api/comensal/llamados/cancelar").with(con(ana.cookie())))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.miLlamado").doesNotExist());
+                    .andExpect(jsonPath("$.miLlamado").doesNotExist())
+                    .andExpect(jsonPath("$.segundosParaLlamar").value(30));
             mesas().andExpect(jsonPath("$[0].llamados", hasSize(0)));
 
             llamar(ana, null).andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("LLAMADO_RECIENTE"));
-            reloj.avanzar(LlamadoService.ESPERA_ENTRE_LLAMADOS);
+            reloj.avanzar(Duration.ofMillis(5_400));
+            mesa(ana).andExpect(jsonPath("$.segundosParaLlamar").value(25));
+            reloj.avanzar(LlamadoService.ESPERA_ENTRE_LLAMADOS.minusMillis(5_400));
+            mesa(ana).andExpect(jsonPath("$.segundosParaLlamar").value(0));
             llamar(ana, null).andExpect(status().isOk()).andExpect(jsonPath("$.miLlamado.estado").value("PENDIENTE"));
             // Cancelar sin llamado activo no hace nada.
             mockMvc.perform(post("/api/comensal/llamados/cancelar").with(con(ana.cookie()))).andExpect(status().isOk());
+        }
+
+        @Test
+        @DisplayName("después de 'Atendido' se puede llamar enseguida, sin espera")
+        void atendidoYLlamarEnseguida() throws Exception {
+            Comensal ana = entrar("Ana");
+            confirmar(ana);
+            llamar(ana, "PREGUNTA");
+            atendido(idLlamado(ana), mesero).andExpect(status().isOk());
+            mesa(ana).andExpect(jsonPath("$.miLlamado.estado").value("ATENDIDO")).andExpect(jsonPath("$.segundosParaLlamar").value(0));
+            llamar(ana, "CUBIERTOS").andExpect(status().isOk())
+                    .andExpect(jsonPath("$.miLlamado.estado").value("PENDIENTE"))
+                    .andExpect(jsonPath("$.miLlamado.motivo").value("CUBIERTOS"));
+            mesas().andExpect(jsonPath("$[0].llamados[0].motivo").value("CUBIERTOS"));
         }
 
         @Test

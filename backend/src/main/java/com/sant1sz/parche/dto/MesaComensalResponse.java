@@ -15,6 +15,7 @@ import java.util.List;
  * @param totalMesa lo ya pedido por todos (sin cancelados); los carritos no cuentan
  * @param miParte   si un pago ya cubre la parte de quien pregunta, y si el mesero lo confirmó
  * @param miLlamado su llamado al mesero activo, o el último atendido hace poco; null si no hay
+ * @param segundosParaLlamar cuánto falta para poder llamar otra vez (después de cancelar); 0 si ya puede
  */
 public record MesaComensalResponse(
         Long idSesion,
@@ -24,7 +25,8 @@ public record MesaComensalResponse(
         List<Persona> personas,
         long totalMesa,
         CuentaMesaResponse.EstadoParte miParte,
-        MiLlamado miLlamado) {
+        MiLlamado miLlamado,
+        int segundosParaLlamar) {
 
     /**
      * @param recordarDesde desde cuándo puede tocar "Recordar al mesero" (solo si nadie ha dicho "Voy")

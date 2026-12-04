@@ -37,7 +37,7 @@ import org.springframework.transaction.annotation.Transactional;
  * no recibe nada.
  *
  * <p>Límites: un llamado activo por persona (la base lo garantiza), {@link #ESPERA_ENTRE_LLAMADOS}
- * entre uno terminado y el siguiente, y para quien no está confirmado (una foto del QR) como mucho
+ * después de cancelar uno ("Ya no lo necesito"; después de "Atendido" se puede llamar enseguida), y para quien no está confirmado (una foto del QR) como mucho
  * {@link #ACTIVOS_SIN_CONFIRMAR} activos y {@link #SIN_CONFIRMAR_POR_VENTANA} cada
  * {@link #VENTANA_SIN_CONFIRMAR} por mesa.
  */
@@ -94,7 +94,7 @@ public class LlamadoService {
         if (ultimo != null && ultimo.activo()) {
             return;
         }
-        if (ultimo != null && ultimo.getTerminadoEn().plus(ESPERA_ENTRE_LLAMADOS).isAfter(ahora)) {
+        if (esperaParaLlamar(ultimo, ahora).isPositive()) {
             throw ConflictoException.llamadoReciente();
         }
         if (!comensal.confirmado()) {
@@ -159,6 +159,26 @@ public class LlamadoService {
                         l.getCreadoEn(),
                         l.getEstado() == EstadoLlamado.PENDIENTE ? l.ultimoAviso().plus(RECORDAR_CADA) : null))
                 .orElse(null);
+    }
+
+    /**
+     * Cuántos segundos faltan para poder llamar otra vez (0 si ya puede). La hoja de la campana lo muestra
+     * antes de tocar, con cuenta regresiva. Se envían segundos y no una hora, para no depender del reloj
+     * del celular.
+     */
+    @Transactional(readOnly = true)
+    public int segundosParaLlamar(Long idComensal) {
+        Duration espera = esperaParaLlamar(llamados.findFirstByIdComensalOrderByIdDesc(idComensal).orElse(null), reloj.instant());
+        // Hacia arriba: con 0,4 s de espera, todavía no se puede.
+        return espera.isPositive() ? (int) Math.ceil(espera.toMillis() / 1000.0) : 0;
+    }
+
+    /** Solo después de cancelar: tocar "Ya no lo necesito" y volver a llamar en ráfaga no suena sin fin. */
+    private static Duration esperaParaLlamar(Llamado ultimo, Instant ahora) {
+        if (ultimo == null || ultimo.getEstado() != EstadoLlamado.CANCELADO) {
+            return Duration.ZERO;
+        }
+        return Duration.between(ahora, ultimo.getTerminadoEn().plus(ESPERA_ENTRE_LLAMADOS));
     }
 
     // ---------------------------------------------------------------------------------------------
