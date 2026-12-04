@@ -16,6 +16,11 @@ public class ConflictoException extends RuntimeException {
         return new ConflictoException("MESA_LLENA", "La mesa ya tiene " + maximo + " personas. Pide ayuda al personal.");
     }
 
+    /** El mismo límite, dicho al mesero ("Agregar persona" o una parte aparte). */
+    public static ConflictoException mesaLlenaParaElMesero(int maximo) {
+        return new ConflictoException("MESA_LLENA", "La mesa ya tiene " + maximo + " personas.");
+    }
+
     public static ConflictoException muchosPorConfirmar(int maximo) {
         return new ConflictoException("MESA_POR_CONFIRMAR",
                 "Hay " + maximo + " personas esperando que el mesero las confirme. Pídele que confirme la mesa.");
@@ -85,7 +90,7 @@ public class ConflictoException extends RuntimeException {
 
     public static ConflictoException partePagadaDe(String nombre) {
         return new ConflictoException("PARTE_PAGADA",
-                "La parte de " + nombre + " ya está paga. Lo nuevo se pide como una parte aparte.");
+                "La parte de " + nombre + " ya tiene un pago. Lo nuevo va a una parte aparte: revisa el pedido y envíalo otra vez.");
     }
 
     public static ConflictoException cuentaPedidaEnLaMesa() {

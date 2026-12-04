@@ -249,16 +249,24 @@ public class MesaService {
         return inactividad.abandonada(sesion, ahora);
     }
 
-    /** Sin espacios de sobra; los espacios internos repetidos quedan en uno. */
+    /** Sin espacios de sobra; los espacios internos repetidos quedan en uno. Los errores le hablan al comensal. */
     static String limpiarNombre(String nombre) {
+        return limpiarNombre(nombre, "Escribe tu nombre.", "Tu nombre puede tener hasta ");
+    }
+
+    /** Igual, para el nombre de otra persona que escribe el mesero ("Agregar persona"). */
+    static String limpiarNombreDeOtro(String nombre) {
+        return limpiarNombre(nombre, "Escribe el nombre.", "El nombre puede tener hasta ");
+    }
+
+    private static String limpiarNombre(String nombre, String siVacio, String siLargo) {
         String limpio = nombre == null ? "" : nombre.strip().replaceAll("\\s+", " ");
         if (limpio.isEmpty()) {
-            throw new DatoInvalidoException("nombre", "Escribe tu nombre.");
+            throw new DatoInvalidoException("nombre", siVacio);
         }
         // El límite se mide ya limpio: "Ana" con espacios alrededor es un nombre válido.
         if (limpio.length() > Comensal.LONGITUD_MAXIMA_NOMBRE) {
-            throw new DatoInvalidoException(
-                    "nombre", "Tu nombre puede tener hasta " + Comensal.LONGITUD_MAXIMA_NOMBRE + " caracteres.");
+            throw new DatoInvalidoException("nombre", siLargo + Comensal.LONGITUD_MAXIMA_NOMBRE + " caracteres.");
         }
         return conMayusculaInicial(limpio);
     }

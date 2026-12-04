@@ -31,4 +31,17 @@ class NombreDeNuevaParteTest {
         assertThat(parte).hasSizeLessThanOrEqualTo(40).endsWith(" (2)").startsWith("María Fernanda de los Ángeles Restre");
         assertThat(MeseroService.nombreDeNuevaParte(largo, List.of(largo, parte))).hasSizeLessThanOrEqualTo(40).endsWith(" (3)");
     }
+
+    @Test
+    @DisplayName("\"Ana (2)\" y \"Ana (3)\" son partes de Ana (y de \"Ana (2)\"); \"Ana\", \"Ana (1)\" o \"Anita (2)\", no")
+    void esParteDe() {
+        assertThat(MeseroService.esParteDe("Ana (2)", "Ana")).isTrue();
+        assertThat(MeseroService.esParteDe("Ana (3)", "Ana (2)")).isTrue();
+        assertThat(MeseroService.esParteDe("Ana", "Ana")).isFalse();
+        assertThat(MeseroService.esParteDe("Ana (1)", "Ana")).isFalse();
+        assertThat(MeseroService.esParteDe("Anita (2)", "Ana")).isFalse();
+        assertThat(MeseroService.esParteDe("Ana (99999999999)", "Ana")).isFalse();
+        String largo = "María Fernanda de los Ángeles Restrepo O";
+        assertThat(MeseroService.esParteDe(MeseroService.nombreDeNuevaParte(largo, List.of(largo)), largo)).isTrue();
+    }
 }

@@ -26,12 +26,14 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
@@ -47,7 +49,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class MeseroService {
 
     /** "Ana (2)": el sufijo de una parte aparte. */
-    private static final Pattern SUFIJO_DE_PARTE = Pattern.compile(" \\(\\d+\\)$");
+    private static final Pattern SUFIJO_DE_PARTE = Pattern.compile(" \\((\\d+)\\)$");
 
     private final MesaRepository mesas;
     private final SesionMesaRepository sesiones;
@@ -136,7 +138,7 @@ public class MeseroService {
     public MesaPersonalResponse agregar(UsuarioAutenticado usuario, Long idSesion, String nombre) {
         SesionMesa sesion = mesasPersonal.sesionBloqueada(usuario, idSesion);
         Instant ahora = reloj.instant();
-        agregarPersona(usuario, sesion, MesaService.limpiarNombre(nombre), ahora);
+        agregarPersona(usuario, sesion, MesaService.limpiarNombreDeOtro(nombre), ahora);
         sesion.registrarActividad(ahora);
         avisos.publishEvent(new AvisoTiempoReal.CambioEnMesa(sesion.getIdNegocio(), sesion.getId()));
         return mesasPersonal.mesa(usuario, sesion.getId());
@@ -144,7 +146,7 @@ public class MeseroService {
 
     private Comensal agregarPersona(UsuarioAutenticado usuario, SesionMesa sesion, String nombre, Instant ahora) {
         if (comensales.countByIdSesionAndRetiradoEnIsNull(sesion.getId()) >= MesaService.MAXIMO_COMENSALES) {
-            throw ConflictoException.mesaLlena(MesaService.MAXIMO_COMENSALES);
+            throw ConflictoException.mesaLlenaParaElMesero(MesaService.MAXIMO_COMENSALES);
         }
         short orden = (short) (comensales.ultimoOrden(sesion.getId()).intValue() + 1);
         return comensales.saveAndFlush(
@@ -163,8 +165,12 @@ public class MeseroService {
     /**
      * Pide por una persona confirmada de la mesa, con las mismas reglas que cuando pide ella: la mesa
      * abierta (con la cuenta pedida, no), su parte sin pagar, productos del menú y disponibles, y los
-     * mismos topes. El pedido va completo, sin pasar por su carrito. Con {@code nuevaParte}, lo nuevo
-     * va a nombre de una persona nueva, "Ana (2)", que se cobra aparte: así quien ya pagó puede pedir más.
+     * mismos topes. El pedido va completo, sin pasar por su carrito.
+     *
+     * <p>Si su parte ya tiene un pago, lo nuevo va a una parte aparte, "Ana (2)", que se cobra aparte: así
+     * quien ya pagó puede pedir más. Hay que pedirlo con {@code nuevaParte} (el mesero vio el aviso); sin
+     * él, 409. Si ya hay una parte aparte suya sin pagar, el pedido suma a esa, en vez de abrir otra. Con la
+     * parte sin pagos, {@code nuevaParte} no cambia nada: el pedido es de la persona.
      */
     @Transactional
     public MesaPersonalResponse pedir(
@@ -184,11 +190,11 @@ public class MeseroService {
 
         Instant ahora = reloj.instant();
         Comensal para = comensal;
-        if (nuevaParte) {
-            List<String> nombres = comensales.findByIdSesionOrderByOrdenAsc(sesion.getId()).stream().map(Comensal::getNombre).toList();
-            para = agregarPersona(usuario, sesion, nombreDeNuevaParte(comensal.getNombre(), nombres), ahora);
-        } else if (pagosComensal.existsByIdIdComensal(comensal.getId())) {
-            throw ConflictoException.partePagadaDe(comensal.getNombre());
+        if (pagosComensal.existsByIdIdComensal(comensal.getId())) {
+            if (!nuevaParte) {
+                throw ConflictoException.partePagadaDe(comensal.getNombre());
+            }
+            para = parteAparte(usuario, sesion, comensal, ahora);
         }
 
         Pedido nuevo = pedidos.save(Pedido.delMesero(sesion.getIdNegocio(), sesion.getId(), para.getId(), usuario.id(), ahora));
@@ -203,6 +209,25 @@ public class MeseroService {
         avisos.publishEvent(new AvisoTiempoReal.CambioEnMesa(sesion.getIdNegocio(), sesion.getId()));
         avisos.publishEvent(new AvisoTiempoReal.CambioEnCocina(sesion.getIdNegocio(), sesion.getId()));
         return mesasPersonal.mesa(usuario, sesion.getId());
+    }
+
+    /**
+     * La parte aparte de quien ya tiene un pago: la suya que sigue sin pagar, si la hay ("Ana (2)"); si no,
+     * una nueva con el siguiente número. Los nombres que cuentan son los que ve el mesero (quienes están en
+     * la mesa y las partes de la cuenta), para que el aviso de la web diga el mismo nombre.
+     */
+    private Comensal parteAparte(UsuarioAutenticado usuario, SesionMesa sesion, Comensal comensal, Instant ahora) {
+        for (Comensal otra : comensales.findByIdSesionOrderByOrdenAsc(sesion.getId())) {
+            if (!otra.retirado() && otra.sinCelular() && esParteDe(otra.getNombre(), comensal.getNombre())
+                    && !pagosComensal.existsByIdIdComensal(otra.getId())) {
+                return otra;
+            }
+        }
+        MesaPersonalResponse comoLaVe = mesasPersonal.mesa(usuario, sesion.getId());
+        Set<String> nombres = new HashSet<>();
+        comoLaVe.comensales().forEach(c -> nombres.add(c.nombre()));
+        comoLaVe.cuenta().partes().forEach(p -> nombres.add(p.nombre()));
+        return agregarPersona(usuario, sesion, nombreDeNuevaParte(comensal.getNombre(), nombres), ahora);
     }
 
     private record Linea(Long idProducto, int cantidad, String nota) {
@@ -255,15 +280,31 @@ public class MeseroService {
      * sale "Ana (3)". Cabe en {@link Comensal#LONGITUD_MAXIMA_NOMBRE}.
      */
     static String nombreDeNuevaParte(String nombre, Collection<String> enLaMesa) {
-        String base = SUFIJO_DE_PARTE.matcher(nombre).replaceFirst("");
         for (int numero = 2; ; numero++) {
-            String sufijo = " (" + numero + ")";
-            String recortada = base.length() + sufijo.length() > Comensal.LONGITUD_MAXIMA_NOMBRE
-                    ? base.substring(0, Comensal.LONGITUD_MAXIMA_NOMBRE - sufijo.length()).strip()
-                    : base;
-            if (!enLaMesa.contains(recortada + sufijo)) {
-                return recortada + sufijo;
+            String candidata = conNumero(nombre, numero);
+            if (!enLaMesa.contains(candidata)) {
+                return candidata;
             }
         }
+    }
+
+    /** ¿"Ana (2)" es una parte aparte de "Ana" (o de "Ana (3)")? El mismo nombre de base, con número 2 o más. */
+    static boolean esParteDe(String candidata, String nombre) {
+        Matcher sufijo = SUFIJO_DE_PARTE.matcher(candidata);
+        if (!sufijo.find() || sufijo.group(1).length() > 3) {
+            return false;
+        }
+        int numero = Integer.parseInt(sufijo.group(1));
+        return numero >= 2 && candidata.equals(conNumero(nombre, numero));
+    }
+
+    /** "Ana" con el número 2 → "Ana (2)"; el nombre se recorta si hace falta para caber. */
+    private static String conNumero(String nombre, int numero) {
+        String base = SUFIJO_DE_PARTE.matcher(nombre).replaceFirst("");
+        String sufijo = " (" + numero + ")";
+        String recortada = base.length() + sufijo.length() > Comensal.LONGITUD_MAXIMA_NOMBRE
+                ? base.substring(0, Comensal.LONGITUD_MAXIMA_NOMBRE - sufijo.length()).strip()
+                : base;
+        return recortada + sufijo;
     }
 }

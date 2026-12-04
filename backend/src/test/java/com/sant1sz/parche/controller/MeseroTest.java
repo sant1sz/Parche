@@ -140,8 +140,11 @@ class MeseroTest extends IntegracionTest {
         @DisplayName("valida el nombre, respeta el tope de 20 personas y cuenta como actividad")
         void reglas() throws Exception {
             long sesion = numero(abrir(5).andReturn(), "$.idSesion");
-            agregar(sesion, "   ").andExpect(status().isBadRequest());
-            agregar(sesion, "x".repeat(41)).andExpect(status().isBadRequest());
+            // Los errores le hablan al mesero, no a quien escanea.
+            agregar(sesion, "   ").andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errores[0].mensaje").value("Escribe el nombre."));
+            agregar(sesion, "x".repeat(41)).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errores[0].mensaje").value("El nombre puede tener hasta 40 caracteres."));
 
             var abierta = jdbc.queryForObject("select abierta_en from sesion_mesa where id = ?", java.sql.Timestamp.class, sesion).toInstant();
             reloj.avanzar(Duration.ofMinutes(20));
@@ -152,7 +155,9 @@ class MeseroTest extends IntegracionTest {
             for (int i = 2; i <= 20; i++) {
                 agregar(sesion, "Persona " + i).andExpect(status().isOk());
             }
-            agregar(sesion, "Una más").andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("MESA_LLENA"));
+            agregar(sesion, "Una más").andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.codigo").value("MESA_LLENA"))
+                    .andExpect(jsonPath("$.detail").value("La mesa ya tiene 20 personas."));
         }
 
         @Test
@@ -211,7 +216,7 @@ class MeseroTest extends IntegracionTest {
             mockMvc.perform(get("/api/comensal/mesa").with(con(ana.cookie())))
                     .andExpect(jsonPath("$.personas[0].carrito", hasSize(1)))
                     .andExpect(jsonPath("$.personas[0].carrito[0].idProducto").value(calentado))
-                    .andExpect(jsonPath("$.personas[0].pedidos[0].pedidoPor").value("Andrés Gómez"))
+                    .andExpect(jsonPath("$.personas[0].pedidos[0].pedidoPor").value("Andrés"))
                     .andExpect(jsonPath("$.personas[0].pedidos[0].enEspera").value(false))
                     .andExpect(jsonPath("$.personas[0].totalPedido").value(2 * TINTO));
 
@@ -253,7 +258,7 @@ class MeseroTest extends IntegracionTest {
         }
 
         @Test
-        @DisplayName("con la parte paga responde 409; como nueva parte va a nombre de \"Ana (2)\", y luego \"Ana (3)\"")
+        @DisplayName("con la parte paga responde 409; como parte aparte va a \"Ana (2)\", que suma hasta que se paga, y luego \"Ana (3)\"")
         void nuevaParte() throws Exception {
             Comensal ana = entrar(MESA_1, "Ana");
             confirmar(ana);
@@ -263,7 +268,8 @@ class MeseroTest extends IntegracionTest {
             String otro = "[{\"idProducto\": %d, \"cantidad\": 1}]".formatted(calentado);
             pedir(ana.sesion(), ana.id(), otro).andExpect(status().isConflict())
                     .andExpect(jsonPath("$.codigo").value("PARTE_PAGADA"))
-                    .andExpect(jsonPath("$.detail").value("La parte de Ana ya está paga. Lo nuevo se pide como una parte aparte."));
+                    .andExpect(jsonPath("$.detail").value(
+                            "La parte de Ana ya tiene un pago. Lo nuevo va a una parte aparte: revisa el pedido y envíalo otra vez."));
 
             MvcResult r = pedirComoNuevaParte(ana.sesion(), ana.id(), otro).andExpect(status().isOk())
                     .andExpect(jsonPath("$.comensales[1].nombre").value("Ana (2)"))
@@ -273,12 +279,49 @@ class MeseroTest extends IntegracionTest {
                     .andReturn();
             long ana2 = numero(r, "$.comensales[1].id");
 
-            // Se cobra aparte, con "Registrar pago".
-            registrarPago(ana.sesion(), CALENTADO, ana2).andExpect(status().isOk());
+            // "Pedir algo más para Ana": suma a "Ana (2)", que sigue sin pagar, en vez de abrir otra parte.
+            pedirComoNuevaParte(ana.sesion(), ana.id(), otro).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.comensales", hasSize(2)))
+                    .andExpect(jsonPath("$.comensales[1].totalPedido").value(2 * CALENTADO));
+
+            // Se cobra aparte, con "Registrar pago". Después, lo nuevo abre "Ana (3)", pidiendo desde Ana o
+            // desde "Ana (2)", y las dos veces va a la misma.
+            registrarPago(ana.sesion(), 2 * CALENTADO, ana2).andExpect(status().isOk());
             pedirComoNuevaParte(ana.sesion(), ana.id(), otro).andExpect(status().isOk())
                     .andExpect(jsonPath("$.comensales[2].nombre").value("Ana (3)"));
             pedirComoNuevaParte(ana.sesion(), ana2, otro).andExpect(status().isOk())
-                    .andExpect(jsonPath("$.comensales[3].nombre").value("Ana (4)"));
+                    .andExpect(jsonPath("$.comensales", hasSize(3)))
+                    .andExpect(jsonPath("$.comensales[2].totalPedido").value(2 * CALENTADO));
+        }
+
+        @Test
+        @DisplayName("con la parte sin pagar, \"nuevaParte\" no abre otra: el pedido es de la persona")
+        void nuevaParteSinPago() throws Exception {
+            Comensal ana = entrar(MESA_1, "Ana");
+            confirmar(ana);
+            pedirComoNuevaParte(ana.sesion(), ana.id(), "[{\"idProducto\": %d, \"cantidad\": 1}]".formatted(tinto))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.comensales", hasSize(1)))
+                    .andExpect(jsonPath("$.comensales[0].totalPedido").value(TINTO));
+        }
+
+        @Test
+        @DisplayName("el nombre de la parte aparte salta el de alguien que ya no está pero tiene parte en la cuenta")
+        void nuevaParteConRetirado() throws Exception {
+            Comensal ana = entrar(MESA_1, "Ana");
+            confirmar(ana);
+            String uno = "[{\"idProducto\": %d, \"cantidad\": 1}]".formatted(tinto);
+            pedir(ana.sesion(), ana.id(), uno).andExpect(status().isOk());
+            registrarPago(ana.sesion(), TINTO, ana.id()).andExpect(status().isOk());
+            long ana2 = numero(pedirComoNuevaParte(ana.sesion(), ana.id(), uno).andExpect(status().isOk()).andReturn(),
+                    "$.comensales[1].id");
+            // "Ana (2)" se va sin pagar: sigue en la cuenta, y su nombre no se repite.
+            mockMvc.perform(post("/api/personal/sesiones/{s}/comensales/{c}/retirar", ana.sesion(), ana2).with(con(mesero))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"totalPedido\": %d, \"totalCarrito\": 0, \"confirmado\": true}".formatted(TINTO)))
+                    .andExpect(status().isOk());
+            pedirComoNuevaParte(ana.sesion(), ana.id(), uno).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.comensales[1].nombre").value("Ana (3)"));
         }
 
         @Test

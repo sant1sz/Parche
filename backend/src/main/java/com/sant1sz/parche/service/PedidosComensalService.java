@@ -278,10 +278,11 @@ public class PedidosComensalService {
                 .collect(Collectors.groupingBy(ItemPedido::getIdPedido));
         List<Pedido> deLaSesion = pedidos.findByIdSesionOrderByCreadoEnAscIdAsc(sesion.getId());
         Map<Long, List<Pedido>> pedidosPorComensal = deLaSesion.stream().collect(Collectors.groupingBy(Pedido::getIdComensal));
-        // "Lo pidió Andrés": los meseros que pidieron por alguien de la mesa.
+        // "Lo pidió Andrés": los meseros que pidieron por alguien de la mesa. Solo el primer nombre: la mesa
+        // no necesita el nombre completo de quien la atiende.
         Set<Long> idsMeseros = deLaSesion.stream().map(Pedido::getPedidoPor).filter(Objects::nonNull).collect(Collectors.toSet());
         Map<Long, String> meseros = idsMeseros.isEmpty() ? Map.of() : usuarios.findAllById(idsMeseros).stream()
-                .collect(Collectors.toMap(Usuario::getId, Usuario::getNombre));
+                .collect(Collectors.toMap(Usuario::getId, u -> primerNombre(u.getNombre())));
         // Quien ya no está en la mesa sigue apareciendo si pidió algo que no se canceló: se cocina y se cobra.
         List<Comensal> enLaMesa = comensales.findByIdSesionOrderByOrdenAsc(sesion.getId()).stream()
                 .filter(c -> !c.retirado() || pedidosPorComensal.getOrDefault(c.getId(), List.of()).stream()
@@ -421,5 +422,10 @@ public class PedidosComensalService {
             throw new DatoInvalidoException("nota", "La nota puede tener hasta " + LONGITUD_MAXIMA_NOTA + " caracteres.");
         }
         return limpia;
+    }
+
+    /** "Andrés Felipe Gómez" → "Andrés". */
+    static String primerNombre(String nombre) {
+        return nombre.strip().split("\\s+")[0];
     }
 }
