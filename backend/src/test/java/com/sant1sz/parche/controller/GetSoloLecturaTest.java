@@ -47,7 +47,12 @@ class GetSoloLecturaTest extends IntegracionTest {
             "/api/negocio/pagos/qr",
             // Modo mesero: las mesas para "Abrir mesa" (una abandonada se cierra al abrir, que es POST) y el menú.
             "/api/personal/mesas/todas",
-            "/api/personal/menu");
+            "/api/personal/menu",
+            // Saldos pendientes y el Wi-Fi: solo leen.
+            "/api/personal/saldos",
+            "/api/personal/wifi",
+            "/api/comensal/wifi",
+            "/api/negocio/wifi");
 
     @Autowired
     @Qualifier("requestMappingHandlerMapping")

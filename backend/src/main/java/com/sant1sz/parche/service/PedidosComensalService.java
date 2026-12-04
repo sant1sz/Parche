@@ -172,7 +172,7 @@ public class PedidosComensalService {
             items.save(new ItemPedido(
                     actual.idNegocio(), actual.idSesion(), actual.idComensal(), producto, (short) cantidad, notaLimpia, ahora));
         }
-        registrarActividad(sesion, ahora);
+        registrarActividad(actual, sesion, ahora);
         avisarCambio(actual);
         return vista(actual);
     }
@@ -204,7 +204,7 @@ public class PedidosComensalService {
             item.cambiarCantidad((short) cantidad);
             item.cambiarNota(notaLimpia);
         }
-        registrarActividad(sesion, reloj.instant());
+        registrarActividad(actual, sesion, reloj.instant());
         avisarCambio(actual);
         return vista(actual);
     }
@@ -214,7 +214,7 @@ public class PedidosComensalService {
         mesas.bloquear(actual.idMesa());
         SesionMesa sesion = sesionActiva(actual);
         items.delete(itemDelCarrito(actual, idItem));
-        registrarActividad(sesion, reloj.instant());
+        registrarActividad(actual, sesion, reloj.instant());
         avisarCambio(actual);
         return vista(actual);
     }
@@ -250,7 +250,7 @@ public class PedidosComensalService {
         Instant ahora = reloj.instant();
         Pedido pedido = pedidos.save(new Pedido(actual.idNegocio(), actual.idSesion(), actual.idComensal(), ahora));
         carrito.forEach(i -> i.enviar(pedido.getId(), productosPorId.get(i.getIdProducto())));
-        registrarActividad(sesion, ahora);
+        registrarActividad(actual, sesion, ahora);
         // La cocina lo ve ya si el comensal está confirmado; si no, cuando el mesero lo confirme.
         if (comensales.findById(actual.idComensal()).map(Comensal::confirmado).orElse(false)) {
             avisos.publishEvent(new AvisoTiempoReal.CambioEnCocina(actual.idNegocio(), actual.idSesion()));
@@ -399,12 +399,12 @@ public class PedidosComensalService {
     }
 
     /**
-     * Un cambio en el carrito o un pedido mantiene viva la sesión, pero solo si el mesero ya confirmó
-     * a alguien en ella: con una foto del QR no se puede mantener abierta una mesa (misma regla que
-     * los ingresos, MesaService.unirse).
+     * Un cambio en el carrito o un pedido mantiene viva la sesión, pero solo si quien lo hace está
+     * confirmado: con una foto del QR no se mantiene abierta una mesa, y un grupo nuevo sin confirmar
+     * no borra la marca "revisar" de una mesa con pendientes de antes.
      */
-    private void registrarActividad(SesionMesa sesion, Instant ahora) {
-        if (comensales.existsByIdSesionAndConfirmadoEnIsNotNullAndRetiradoEnIsNull(sesion.getId())) {
+    private void registrarActividad(ComensalActual actual, SesionMesa sesion, Instant ahora) {
+        if (comensales.findById(actual.idComensal()).map(Comensal::confirmado).orElse(false)) {
             sesion.registrarActividad(ahora);
         }
     }

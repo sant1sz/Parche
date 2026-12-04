@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, BellRing, CircleAlert, Clock, Plus, TriangleAlert, UserPlus } from "lucide-react";
+import { ArrowLeft, BellRing, CircleAlert, Clock, Plus, TriangleAlert, UserPlus, Wifi } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Avatar, colorFijo } from "@/components/Avatar";
@@ -16,11 +16,19 @@ import {
   retirarComensal,
   type EstadoSesion,
   type ComensalMesa,
+  type CuentaMesa,
   type MesaPersonal,
+  type PendientesDeAntes,
   type PendientesDeCierre,
 } from "@/lib/mesa";
-import { formatearPesos } from "@/lib/formato";
+import { HojaWifi } from "@/components/HojaWifi";
+import { abrirMesa } from "@/lib/mesero";
+import { saldosPendientes, type SaldoPendiente } from "@/lib/saldos";
+import { mismosPendientes } from "@/lib/saldos-logica";
+import { wifiParaPersonal } from "@/lib/wifi";
 import { CuentaDeMesa } from "./CuentaDeMesa";
+import { HojaPendientesDeAntes, ListaDePendientes, dejaSaldo } from "./Pendientes";
+import { SaldosPendientes } from "./Saldos";
 import { HojaAbrirMesa, HojaAgregarPersona, estadoDePersona, rutaPedir } from "./Atender";
 import { AvisoDeSonido, ListaDeLlamados } from "./Llamados";
 import { avisosDe, avisosNuevos, llamadosOrdenados, tituloDeMesas } from "@/lib/llamado-logica";
@@ -48,7 +56,20 @@ type Estado =
   | { tipo: "cargando" }
   | { tipo: "sinPermiso" }
   | { tipo: "error"; mensaje: string }
-  | { tipo: "listo"; usuario: UsuarioSesion; mesas: MesaPersonal[]; sinActualizar: boolean };
+  | { tipo: "listo"; usuario: UsuarioSesion; mesas: MesaPersonal[]; saldos: SaldoPendiente[]; sinActualizar: boolean };
+
+/** De dónde salió la hoja "Pendientes de antes": confirmar a alguien en una mesa o abrirla desde "Abrir mesa". */
+type OrigenPendientes = { tipo: "confirmar"; idSesion: number; ids: number[]; para: string } | { tipo: "abrir"; idMesa: number };
+
+type Hojas =
+  | { tipo: "abrir" }
+  | { tipo: "agregar"; idSesion: number }
+  | { tipo: "wifi" }
+  | { tipo: "pendientes"; numeroMesa: number; pendientes: PendientesDeAntes; origen: OrigenPendientes }
+  | null;
+
+/** "Confirmar a Ana" o "confirmar a los 3", para el botón y para "Revísala antes de …". */
+const confirmarA = (nombres: string[]) => (nombres.length === 1 ? `confirmar a ${nombres[0]}` : `confirmar a los ${nombres.length}`);
 
 /** Mesas abiertas del negocio para meseros y dueños: confirmar comensales, quitar a quien no está y cerrar. */
 export function MesasAbiertas() {
@@ -61,16 +82,22 @@ export function MesasAbiertas() {
   const [sonido, setSonido] = useState(false);
   const [ahora, setAhora] = useState(0);
   const avisosConocidos = useRef<Map<number, string> | null>(null);
-  // Modo mesero: la hoja de "Abrir mesa" o la de "Agregar persona" de una mesa.
-  const [hoja, setHoja] = useState<{ tipo: "abrir" } | { tipo: "agregar"; idSesion: number } | null>(null);
+  // Modo mesero: "Abrir mesa", "Agregar persona", "Compartir el Wi-Fi" o "Pendientes de antes".
+  const [hoja, setHoja] = useState<Hojas>(null);
+  // Sesiones donde el mesero ya dijo "Es el mismo grupo": confirmar ahí no vuelve a preguntar.
+  const revisadas = useRef(new Set<number>());
+  // "Es el mismo grupo: ir a la mesa": la tarjeta a la que hay que llevar la vista cuando esté en pantalla.
+  const [irA, setIrA] = useState<number | null>(null);
+  // Después de "Es un grupo nuevo": qué se cerró, hasta que el mesero toque "Entendido".
+  const [cerradaAntes, setCerradaAntes] = useState<{ numeroMesa: number; saldo: boolean; reescanear: boolean } | null>(null);
 
-  /** Trae las mesas. Devuelve las nuevas, o null si no se pudo. */
+  /** Trae las mesas (y los saldos pendientes). Devuelve las mesas nuevas, o null si no se pudo. */
   const cargar = useCallback(async (): Promise<MesaPersonal[] | null> => {
     const inicio = version.current;
     try {
-      const [usuario, mesas] = await Promise.all([usuarioActual(), mesasAbiertas()]);
+      const [usuario, mesas, saldos] = await Promise.all([usuarioActual(), mesasAbiertas(), saldosPendientes()]);
       if (version.current !== inicio) return mesas;
-      setEstado({ tipo: "listo", usuario, mesas, sinActualizar: false });
+      setEstado({ tipo: "listo", usuario, mesas, saldos, sinActualizar: false });
       return mesas;
     } catch (e) {
       if (e instanceof ErrorApi && e.status === 401) {
@@ -111,6 +138,16 @@ export function MesasAbiertas() {
   // Next guarda el estado de la vista al salir (por ejemplo, a "Pedir para…") y lo devuelve al volver: al
   // salir se cierra la hoja de "Abrir mesa" o de "Agregar persona", para no volver con ella abierta.
   useEffect(() => () => setHoja(null), []);
+
+  // "Es el mismo grupo: ir a la mesa": después del render con la lista al día, la vista baja hasta la
+  // tarjeta. Si no está (la mesa se cerró mientras tanto), se olvida.
+  useEffect(() => {
+    if (irA === null || estado.tipo !== "listo") return;
+    const tarjeta = document.getElementById(`mesa-${irA}`);
+    if (tarjeta) tarjeta.scrollIntoView({ block: "start" });
+    // Se olvida después de este render: con la tarjeta ya se bajó; sin ella, la mesa ya no está.
+    if (tarjeta || !estado.mesas.some((m) => m.idSesion === irA)) setIrA(null);
+  }, [irA, estado]);
 
   // Actualización periódica: cada 15 s sin conexión en vivo; con ella, cada minuto (para "hace X
   // min" y las mesas que se abandonan solas). Con la pestaña oculta, nada.
@@ -179,6 +216,52 @@ export function MesasAbiertas() {
     version.current += 1;
     setEstado((e) => (e.tipo === "listo" ? { ...e, mesas: e.mesas.filter((m) => m.idSesion !== idSesion) } : e));
   };
+  // Un saldo cobrado (o dado por perdido) sale de la lista; si sigue con algo por cobrar, se actualiza.
+  const cambiarSaldo = (idSesion: number, cuenta: CuentaMesa | null) => {
+    version.current += 1;
+    setEstado((e) =>
+      e.tipo !== "listo"
+        ? e
+        : {
+            ...e,
+            saldos: cuenta
+              ? e.saldos.map((s) => (s.idSesion === idSesion ? { ...s, cuenta } : s))
+              : e.saldos.filter((s) => s.idSesion !== idSesion),
+          },
+    );
+  };
+
+  /**
+   * "Es un grupo nuevo": cierra la sesión anterior (con lo pendiente: el saldo pasa a "Saldos pendientes").
+   * Primero sin forzar: solo se cierra a la fuerza si lo pendiente es lo que el mesero vio en la hoja. Si
+   * cambió mientras la hoja estaba abierta, la hoja muestra lo de ahora y no cierra nada. Si la sesión ya
+   * estaba cerrada (un reintento después de que fallara lo siguiente), sigue como si la hubiera cerrado.
+   */
+  async function cerrarLaAnterior(numeroMesa: number, vistos: PendientesDeAntes, reescanear: boolean, actualizar: (p: PendientesDeAntes) => void) {
+    try {
+      await cerrarMesa(vistos.idSesion);
+    } catch (e) {
+      if (e instanceof ErrorApi && e.codigo === "CIERRE_CON_PENDIENTES") {
+        const ahora = { ...(e.datos as PendientesDeCierre), idSesion: vistos.idSesion };
+        if (!mismosPendientes(vistos, ahora)) {
+          actualizar(ahora);
+          throw new ErrorApi(409, "PENDIENTES_CAMBIARON", "La mesa cambió mientras la revisabas. Mira la lista otra vez.");
+        }
+        await cerrarMesa(vistos.idSesion, true);
+      } else if (!(e instanceof ErrorApi && e.codigo === "MESA_CERRADA")) {
+        throw e;
+      }
+    }
+    quitar(vistos.idSesion);
+    setCerradaAntes({ numeroMesa, saldo: dejaSaldo(vistos), reescanear });
+  }
+
+  /** La hoja "Pendientes de antes" con lo pendiente de ahora (cambió mientras estaba abierta). */
+  const actualizarPendientes = (pendientes: PendientesDeAntes) =>
+    setHoja((h) => (h?.tipo === "pendientes" ? { ...h, pendientes } : h));
+
+  /** "Es el mismo grupo": confirmar ahí ya no pregunta otra vez, aunque la mesa siga marcada para revisar. */
+  const esElMismoGrupo = (idSesion: number) => revisadas.current.add(idSesion);
 
   if (estado.tipo === "cargando") {
     return (
@@ -203,7 +286,7 @@ export function MesasAbiertas() {
     );
   }
 
-  const { usuario, mesas } = estado;
+  const { usuario, mesas, saldos } = estado;
   return (
     <div data-theme={usuario.negocio.tema} className="flex flex-1 flex-col bg-ground text-ink">
       <header className="flex items-start justify-between gap-3 px-5 pt-6">
@@ -221,21 +304,44 @@ export function MesasAbiertas() {
 
       <main className="flex flex-1 flex-col gap-6 px-5 py-6">
         <div className="flex flex-col gap-1">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <h1 className="text-title">Mesas abiertas</h1>
-            <button
-              type="button"
-              onClick={() => setHoja({ tipo: "abrir" })}
-              className="flex h-11 shrink-0 items-center gap-2 rounded-md bg-surface px-3 text-label"
-            >
-              <Plus size={20} strokeWidth={2} aria-hidden="true" />
-              Abrir mesa
-            </button>
+            <div className="flex shrink-0 gap-2">
+              <button
+                type="button"
+                onClick={() => setHoja({ tipo: "wifi" })}
+                aria-label="Compartir el Wi-Fi"
+                className="flex size-11 items-center justify-center rounded-md bg-surface"
+              >
+                <Wifi size={20} strokeWidth={2} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setHoja({ tipo: "abrir" })}
+                className="flex h-11 items-center gap-2 rounded-md bg-surface px-3 text-label"
+              >
+                <Plus size={20} strokeWidth={2} aria-hidden="true" />
+                Abrir mesa
+              </button>
+            </div>
           </div>
           <p role="status" className="text-small text-ink-muted">
             {TEXTO_EN_VIVO[enVivo]}
           </p>
         </div>
+
+        {cerradaAntes && (
+          <div role="status" className="flex flex-col gap-3 rounded-md border border-line p-4">
+            <p className="text-body">
+              Cerramos la sesión anterior de la mesa {cerradaAntes.numeroMesa}.
+              {cerradaAntes.saldo && " Su saldo quedó en Saldos pendientes."}
+              {cerradaAntes.reescanear && " Quienes llegaron deben escanear el código otra vez."}
+            </p>
+            <button type="button" onClick={() => setCerradaAntes(null)} className="h-11 self-start rounded-md bg-surface px-3 text-label">
+              Entendido
+            </button>
+          </div>
+        )}
 
         {!sonido && <AvisoDeSonido alActivar={() => void activarTimbre().then(setSonido)} />}
 
@@ -263,15 +369,24 @@ export function MesasAbiertas() {
                 alCerrar={quitar}
                 alRecargar={cargar}
                 alAgregarPersona={() => setHoja({ tipo: "agregar", idSesion: mesa.idSesion })}
+                revisada={revisadas.current.has(mesa.idSesion)}
+                alPendientesDeAntes={(pendientes, ids, para) =>
+                  setHoja({ tipo: "pendientes", numeroMesa: mesa.numeroMesa, pendientes, origen: { tipo: "confirmar", idSesion: mesa.idSesion, ids, para } })
+                }
               />
             ))}
           </ul>
         )}
+
+        <SaldosPendientes saldos={saldos} rol={usuario.rol} alCambiar={cambiarSaldo} alRecargar={() => void cargar()} />
       </main>
 
       {hoja?.tipo === "abrir" && (
         <HojaAbrirMesa
           alCerrar={() => setHoja(null)}
+          alPendientes={(m, pendientes) =>
+            setHoja({ tipo: "pendientes", numeroMesa: m.numero, pendientes, origen: { tipo: "abrir", idMesa: m.idMesa } })
+          }
           alAbrir={(mesa) => {
             reemplazarOAgregar(mesa);
             // Abierta la mesa, lo siguiente es decir quién está.
@@ -283,6 +398,62 @@ export function MesasAbiertas() {
         (() => {
           const mesa = mesas.find((m) => m.idSesion === hoja.idSesion);
           return mesa ? <HojaAgregarPersona mesa={mesa} alCambiar={reemplazarOAgregar} alCerrar={() => setHoja(null)} /> : null;
+        })()}
+      {hoja?.tipo === "wifi" && <HojaWifi traer={wifiParaPersonal} alCerrar={() => setHoja(null)} />}
+      {hoja?.tipo === "pendientes" &&
+        (() => {
+          const { numeroMesa, pendientes, origen } = hoja;
+          return origen.tipo === "confirmar" ? (
+            <HojaPendientesDeAntes
+              numeroMesa={numeroMesa}
+              pendientes={pendientes}
+              para={origen.para}
+              alCerrar={() => setHoja(null)}
+              mismo={{
+                texto: "Es el mismo grupo: confirmar",
+                accion: async () => {
+                  reemplazar(await confirmarComensales(origen.idSesion, origen.ids, true));
+                  esElMismoGrupo(origen.idSesion);
+                  setHoja(null);
+                },
+              }}
+              nuevo={{
+                texto: "Es un grupo nuevo: cerrar la anterior",
+                accion: async () => {
+                  await cerrarLaAnterior(numeroMesa, pendientes, true, actualizarPendientes);
+                  setHoja(null);
+                  void cargar();
+                },
+              }}
+            />
+          ) : (
+            <HojaPendientesDeAntes
+              numeroMesa={numeroMesa}
+              pendientes={pendientes}
+              para="abrirla"
+              alCerrar={() => setHoja(null)}
+              mismo={{
+                texto: "Es el mismo grupo: ir a la mesa",
+                accion: async () => {
+                  esElMismoGrupo(pendientes.idSesion);
+                  // La tarjeta puede no estar todavía en la lista (otro la abrió hace poco): primero se recarga.
+                  if (!document.getElementById(`mesa-${pendientes.idSesion}`)) await cargar();
+                  setHoja(null);
+                  setIrA(pendientes.idSesion);
+                },
+              }}
+              nuevo={{
+                texto: "Es un grupo nuevo: cerrar la anterior y abrirla",
+                accion: async () => {
+                  await cerrarLaAnterior(numeroMesa, pendientes, false, actualizarPendientes);
+                  const nueva = await abrirMesa(origen.idMesa);
+                  reemplazarOAgregar(nueva);
+                  setHoja({ tipo: "agregar", idSesion: nueva.idSesion });
+                  void cargar();
+                },
+              }}
+            />
+          );
         })()}
     </div>
   );
@@ -300,12 +471,18 @@ function TarjetaMesa({
   alCerrar,
   alRecargar,
   alAgregarPersona,
+  revisada,
+  alPendientesDeAntes,
 }: {
   mesa: MesaPersonal;
   alCambiar: (m: MesaPersonal) => void;
   alCerrar: (idSesion: number) => void;
   /** Abre "Agregar persona" (alguien sin celular). */
   alAgregarPersona: () => void;
+  /** El mesero ya dijo "Es el mismo grupo" en esta sesión: confirmar no vuelve a preguntar. */
+  revisada: boolean;
+  /** Al confirmar, la mesa tenía pendientes de antes (409): abre la hoja para decidir. */
+  alPendientesDeAntes: (pendientes: PendientesDeAntes, ids: number[], para: string) => void;
   /** Vuelve a traer las mesas: por ejemplo, si el monto que se veía ya cambió. */
   alRecargar: () => Promise<MesaPersonal[] | null>;
 }) {
@@ -598,7 +775,19 @@ function TarjetaMesa({
             type="button"
             disabled={ocupado}
             onClick={() =>
-              hacer(async () => alCambiar(await confirmarComensales(mesa.idSesion, pendientes.map((c) => c.id))))
+              hacer(async () => {
+                const ids = pendientes.map((c) => c.id);
+                try {
+                  alCambiar(await confirmarComensales(mesa.idSesion, ids, revisada));
+                } catch (e) {
+                  // Más de 2 horas sin actividad y con algo pendiente: ¿es el mismo grupo o uno nuevo?
+                  if (e instanceof ErrorApi && e.codigo === "PENDIENTES_DE_ANTES") {
+                    alPendientesDeAntes(e.datos as PendientesDeAntes, ids, confirmarA(pendientes.map((c) => c.nombre)));
+                    return;
+                  }
+                  throw e;
+                }
+              })
             }
             className="h-12 rounded-lg bg-ink px-4 text-label text-on-ink disabled:opacity-70"
           >
@@ -608,23 +797,7 @@ function TarjetaMesa({
         {pendientesCierre ? (
           <div className="flex flex-col gap-3 rounded-md border border-line p-3" role="status">
             <p className="text-body">La mesa {mesa.numeroMesa} tiene cosas pendientes:</p>
-            <ul className="flex list-disc flex-col gap-1 pl-5 text-small">
-              {pendientesCierre.sinPagar.map((p) => (
-                <li key={p.nombre}>
-                  {p.nombre} no ha pagado {formatearPesos(p.monto)}.
-                </li>
-              ))}
-              {pendientesCierre.pagosPorConfirmar > 0 && (
-                <li>
-                  {pendientesCierre.pagosPorConfirmar === 1 ? "1 pago" : `${pendientesCierre.pagosPorConfirmar} pagos`} por confirmar.
-                </li>
-              )}
-              {pendientesCierre.pedidosSinEntregar > 0 && (
-                <li>
-                  {pendientesCierre.pedidosSinEntregar === 1 ? "1 pedido" : `${pendientesCierre.pedidosSinEntregar} pedidos`} sin entregar.
-                </li>
-              )}
-            </ul>
+            <ListaDePendientes pendientes={pendientesCierre} />
             {/* La opción segura es la destacada y va primero; la que cierra con pendientes va en danger. */}
             <div className="flex flex-wrap gap-2">
               <button type="button" onClick={cancelarCierre} className="h-12 min-w-32 flex-1 rounded-lg bg-ink px-4 text-label text-on-ink">

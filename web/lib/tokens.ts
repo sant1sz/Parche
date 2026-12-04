@@ -127,6 +127,22 @@ export const colores = [
       "dia": "#1F9E55"
     },
     "usage": "Cocina: franja del pedido listo para llevar. Siempre con el estado escrito encima en on-accent (10,3:1 en Noche, 5,5:1 en Día)."
+  },
+  {
+    "name": "qr-claro",
+    "value": {
+      "noche": "#FFFFFF",
+      "dia": "#FFFFFF"
+    },
+    "usage": "Solo para códigos QR que genera Parche (el Wi-Fi): el fondo del código y su margen. Igual en los dos temas: una cámara lee mejor oscuro sobre blanco."
+  },
+  {
+    "name": "qr-oscuro",
+    "value": {
+      "noche": "#000000",
+      "dia": "#000000"
+    },
+    "usage": "Solo para los módulos de los códigos QR que genera Parche, sobre qr-claro (21:1). Nunca para texto ni para fondos."
   }
 ] as const;
 

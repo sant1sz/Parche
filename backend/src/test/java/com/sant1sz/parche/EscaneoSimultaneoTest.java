@@ -119,7 +119,7 @@ class EscaneoSimultaneoTest extends IntegracionTest {
         enParalelo(List.of(
                 () -> {
                     try {
-                        mesasPersonal.confirmar(mesero, sesion, List.of(idIntruso));
+                        mesasPersonal.confirmar(mesero, sesion, List.of(idIntruso), false);
                     } catch (ConflictoException e) {
                         // Si llega después del retiro, la lista cambió: es el resultado esperado.
                     }

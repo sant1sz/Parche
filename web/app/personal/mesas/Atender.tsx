@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { Avatar, colorFijo } from "@/components/Avatar";
 import { Hoja } from "@/components/Hoja";
 import { ErrorApi } from "@/lib/api";
-import type { MesaPersonal } from "@/lib/mesa";
+import type { MesaPersonal, PendientesDeAntes } from "@/lib/mesa";
 import { abrirMesa, agregarPersona, mesasDelLocal, type MesaDelLocal } from "@/lib/mesero";
 
 /** La ruta de "Pedir para…" de una persona de la mesa. */
@@ -28,9 +28,18 @@ function ErrorEnLaHoja({ mensaje }: { mensaje: string | null }) {
 
 /**
  * "Abrir mesa": las mesas del negocio en una cuadrícula; las ocupadas no se tocan. Tocar una libre la abre
- * sin que nadie escanee (por ejemplo, un grupo sin celulares). Docs: docs/diseno, "Modo mesero".
+ * sin que nadie escanee (por ejemplo, un grupo sin celulares). Una ocupada con pendientes de antes ("Revisar")
+ * sí se toca: abre la hoja para decidir si es el mismo grupo. Docs: docs/diseno, "Modo mesero".
  */
-export function HojaAbrirMesa({ alAbrir, alCerrar }: { alAbrir: (mesa: MesaPersonal) => void; alCerrar: () => void }) {
+export function HojaAbrirMesa({
+  alAbrir,
+  alPendientes,
+  alCerrar,
+}: {
+  alAbrir: (mesa: MesaPersonal) => void;
+  alPendientes: (mesa: MesaDelLocal, pendientes: PendientesDeAntes) => void;
+  alCerrar: () => void;
+}) {
   const [mesas, setMesas] = useState<MesaDelLocal[] | null>(null);
   const [ocupado, setOcupado] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -64,6 +73,10 @@ export function HojaAbrirMesa({ alAbrir, alCerrar }: { alAbrir: (mesa: MesaPerso
       const nueva = await abrirMesa(mesa.idMesa);
       if (abierta.current) alAbrir(nueva);
     } catch (e) {
+      if (e instanceof ErrorApi && e.codigo === "PENDIENTES_DE_ANTES") {
+        if (abierta.current) alPendientes(mesa, e.datos as PendientesDeAntes);
+        return;
+      }
       setError(mensajeDe(e));
       // Alguien la abrió mientras tanto (escaneando u otro mesero): la cuadrícula se pone al día.
       if (e instanceof ErrorApi && e.status === 409) void cargar();
@@ -96,6 +109,17 @@ export function HojaAbrirMesa({ alAbrir, alCerrar }: { alAbrir: (mesa: MesaPerso
                     className="flex h-14 w-full items-center justify-center rounded-md bg-surface text-heading disabled:opacity-70"
                   >
                     {ocupado === m.idMesa ? "…" : m.numero}
+                  </button>
+                ) : m.pendientesDeAntes ? (
+                  <button
+                    type="button"
+                    disabled={ocupado !== null}
+                    onClick={() => void abrir(m)}
+                    aria-label={`Revisar la mesa ${m.numero}: tiene pendientes de antes`}
+                    className="flex h-14 w-full flex-col items-center justify-center rounded-md bg-surface disabled:opacity-70"
+                  >
+                    <span className="text-heading">{ocupado === m.idMesa ? "…" : m.numero}</span>
+                    <span className="text-small">Revisar</span>
                   </button>
                 ) : (
                   <span className="flex h-14 w-full flex-col items-center justify-center text-ink-muted">

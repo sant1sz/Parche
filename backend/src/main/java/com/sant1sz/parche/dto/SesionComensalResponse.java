@@ -8,6 +8,7 @@ import java.util.List;
  *
  * @param yo          el comensal que pregunta; {@code confirmado} indica si sus pedidos ya llegan a la cocina
  * @param comensales  quienes están en la mesa (sin los retirados), en orden de llegada, incluido él
+ * @param hayWifi     el negocio tiene Wi-Fi para clientes (sin la red ni la clave: esas, en /api/comensal/wifi)
  */
 public record SesionComensalResponse(
         Long idSesion,
@@ -15,7 +16,8 @@ public record SesionComensalResponse(
         MesaResumen mesa,
         NegocioResumenResponse negocio,
         Yo yo,
-        List<Persona> comensales) {
+        List<Persona> comensales,
+        boolean hayWifi) {
 
     public record MesaResumen(Long id, int numero) {
     }

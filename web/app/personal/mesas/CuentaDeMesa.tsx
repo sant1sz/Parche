@@ -8,6 +8,9 @@ import type { MesaPersonal } from "@/lib/mesa";
 
 const ESTADO_PARTE = { SIN_PAGAR: "Sin pagar", POR_CONFIRMAR: "Pago por confirmar", PAGADO: "Pagado" } as const;
 
+/** Lo que la cuenta necesita de la mesa: también sirve para una mesa cerrada con saldo (Saldos.tsx). */
+type MesaDeLaCuenta = Pick<MesaPersonal, "idSesion" | "estado" | "cuenta">;
+
 /** "Ana y Beto", "Ana, Beto y Caro". */
 function enumerar(nombres: string[]): string {
   return nombres.length <= 1 ? (nombres[0] ?? "") : `${nombres.slice(0, -1).join(", ")} y ${nombres.at(-1)}`;
@@ -16,17 +19,21 @@ function enumerar(nombres: string[]): string {
 /**
  * La cuenta de una mesa en la vista del mesero: lo que falta, los pagos por confirmar ("Confirmar",
  * "No llegó"), registrar un cobro y reabrir la cuenta. Docs: docs/diseno, "La cuenta y el pago".
+ *
+ * @param mostrarFalta "Falta $25.000" junto al título; un saldo pendiente ya lo dice junto al número de la mesa
  */
 export function CuentaDeMesa({
   mesa,
   ocupado,
   hacer,
   alCambiar,
+  mostrarFalta = true,
 }: {
-  mesa: MesaPersonal;
+  mesa: MesaDeLaCuenta;
   ocupado: boolean;
   hacer: (accion: () => Promise<void>) => Promise<void>;
   alCambiar: (mesa: MesaPersonal) => void;
+  mostrarFalta?: boolean;
 }) {
   const { cuenta } = mesa;
   const [rechazando, setRechazando] = useState<number | null>(null);
@@ -45,7 +52,7 @@ export function CuentaDeMesa({
           Cuenta
         </h3>
         {/* "Pagada" ya va junto al número de la mesa: aquí solo lo que falta. */}
-        {!cuenta.pagada && <span className="text-label">Falta {formatearPesos(cuenta.pendiente + cuenta.porConfirmar)}</span>}
+        {mostrarFalta && !cuenta.pagada && <span className="text-label">Falta {formatearPesos(cuenta.pendiente + cuenta.porConfirmar)}</span>}
       </div>
       {/* Consumo y propinas por separado: la propina no es parte de la cuenta de la mesa. */}
       <p className="text-small text-ink-muted">
@@ -177,7 +184,7 @@ function Registrar({
   alCancelar,
   alRegistrar,
 }: {
-  mesa: MesaPersonal;
+  mesa: MesaDeLaCuenta;
   ocupado: boolean;
   alCancelar: () => void;
   alRegistrar: (comensales: number[], metodo: "EFECTIVO" | "TARJETA" | "BREB") => void;

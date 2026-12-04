@@ -53,6 +53,7 @@ public class MesaService {
     private final LlamadoService llamados;
     private final InactividadService inactividad;
     private final ApplicationEventPublisher avisos;
+    private final WifiService wifi;
     private final Clock reloj;
 
     public MesaService(
@@ -62,6 +63,7 @@ public class MesaService {
             LlamadoService llamados,
             InactividadService inactividad,
             ApplicationEventPublisher avisos,
+            WifiService wifi,
             Clock reloj) {
         this.mesas = mesas;
         this.sesiones = sesiones;
@@ -69,6 +71,7 @@ public class MesaService {
         this.llamados = llamados;
         this.inactividad = inactividad;
         this.avisos = avisos;
+        this.wifi = wifi;
         this.reloj = reloj;
     }
 
@@ -114,12 +117,9 @@ public class MesaService {
         String token = TokensComensal.generar();
         Comensal comensal = comensales.save(new Comensal(
                 sesion.getIdNegocio(), sesion.getId(), nombreLimpio, orden, TokensComensal.hash(token), ahora));
-        // Un ingreso extiende la sesión solo si el mesero ya confirmó a alguien en ella. Así, ingresos
-        // repetidos desde una foto del QR no mantienen viva una sesión que nadie confirmó: esa sesión
-        // se abandona 30 minutos después de abrirse (o de su última actividad real).
-        if (comensales.existsByIdSesionAndConfirmadoEnIsNotNullAndRetiradoEnIsNull(sesion.getId())) {
-            sesion.registrarActividad(ahora);
-        }
+        // Un ingreso no es actividad: quien entra todavía no está confirmado. Así, ingresos repetidos
+        // desde una foto del QR no mantienen viva una sesión, y un grupo nuevo que escanea una mesa
+        // quieta no borra la marca "revisar" antes de que el mesero vea los pendientes de antes.
 
         avisos.publishEvent(new AvisoTiempoReal.CambioEnMesa(sesion.getIdNegocio(), sesion.getId()));
 
@@ -218,7 +218,8 @@ public class MesaService {
                 new SesionComensalResponse.Yo(yo.getId(), yo.getNombre(), yo.getOrden(), yo.confirmado()),
                 enLaMesa.stream()
                         .map(c -> new SesionComensalResponse.Persona(c.getId(), c.getNombre(), c.getOrden()))
-                        .toList());
+                        .toList(),
+                wifi.tieneWifi(actual.idNegocio()));
     }
 
     /**

@@ -117,6 +117,7 @@ export function EntradaMesa({ token }: { token: string }) {
         <MenuMesa
           negocio={estado.sesion.negocio}
           numeroMesa={estado.sesion.mesa.numero}
+          hayWifi={estado.sesion.hayWifi}
           alTerminar={terminar}
           alSalir={async () => {
             await salirDeLaMesa().catch(() => undefined);

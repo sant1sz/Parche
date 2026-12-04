@@ -18,6 +18,8 @@
   --danger: #FF8A8A;
   --estado-nuevo: #FFD23F;
   --estado-listo: #5BD68A;
+  --qr-claro: #FFFFFF;
+  --qr-oscuro: #000000;
 }
 
 [data-theme="dia"] {
@@ -36,6 +38,8 @@
   --danger: #B42318;
   --estado-nuevo: #FFD23F;
   --estado-listo: #1F9E55;
+  --qr-claro: #FFFFFF;
+  --qr-oscuro: #000000;
 }
 
 /* Espaciado y familias, iguales en todos los temas. Los radios los publica Tailwind (@theme). */
@@ -86,6 +90,8 @@
   --color-danger: var(--danger);
   --color-estado-nuevo: var(--estado-nuevo);
   --color-estado-listo: var(--estado-listo);
+  --color-qr-claro: var(--qr-claro);
+  --color-qr-oscuro: var(--qr-oscuro);
 
   /* next/font define --fuente-bricolage y --fuente-inter en <html>; si faltan, se usa la familia de tokens.json. */
   --font-display: var(--fuente-bricolage, "Bricolage Grotesque", system-ui, sans-serif);

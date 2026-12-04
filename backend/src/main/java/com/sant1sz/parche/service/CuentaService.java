@@ -9,6 +9,7 @@ import com.sant1sz.parche.dto.PagoRequest;
 import com.sant1sz.parche.exception.CierreConPendientesException;
 import com.sant1sz.parche.exception.ConflictoException;
 import com.sant1sz.parche.exception.DatoInvalidoException;
+import com.sant1sz.parche.exception.PendientesDeAntesException;
 import com.sant1sz.parche.exception.RecursoNoEncontradoException;
 import com.sant1sz.parche.model.Comensal;
 import com.sant1sz.parche.model.EstadoPago;
@@ -354,19 +355,57 @@ public class CuentaService {
         return pago.getIdSesion();
     }
 
-    /** El mesero cobra directamente unas partes (efectivo, datáfono o una transferencia que ya vio). */
+    /**
+     * El mesero cobra directamente unas partes (efectivo, datáfono o una transferencia que ya vio). También
+     * en una sesión cerrada con saldo pendiente ("Saldos pendientes"), salvo que el dueño lo haya dado por
+     * perdido.
+     */
     @Transactional
     public void registrar(UsuarioAutenticado usuario, Long idSesion, PagoRequest solicitud) {
         SesionMesa sesion = sesionDelNegocio(usuario, idSesion);
         mesas.bloquear(sesion.getIdMesa());
-        if (!sesion.activa()) {
-            throw ConflictoException.mesaCerrada();
+        em.refresh(sesion);
+        if (sesion.saldoPerdido()) {
+            throw ConflictoException.saldoPerdido();
         }
         long monto = validarPartes(estado(sesion.getId()), solicitud);
         Pago pago = pagos.save(Pago.confirmado(sesion.getIdNegocio(), sesion.getId(), solicitud.comensales().getFirst(),
                 monto, solicitud.propina(), solicitud.metodo(), usuario.id(), reloj.instant()));
         cubrir(pago, solicitud.comensales());
-        sesion.registrarActividad(reloj.instant());
+        if (sesion.activa()) {
+            sesion.registrarActividad(reloj.instant());
+        }
+        avisarCambio(sesion);
+    }
+
+    /**
+     * "Dar por perdido" (solo el dueño): lo que falta por cobrar de una sesión cerrada deja de esperarse y
+     * sale de "Saldos pendientes", con quién lo hizo, cuándo y cuánto era. Lleva el monto que vio el dueño:
+     * si cambió (alguien registró un pago mientras tanto), responde 409. Con pagos por confirmar, tampoco:
+     * primero se confirman o se marcan "No llegó".
+     */
+    @Transactional
+    public void darPorPerdido(UsuarioAutenticado usuario, Long idSesion, long montoVisto) {
+        SesionMesa sesion = sesionDelNegocio(usuario, idSesion);
+        mesas.bloquear(sesion.getIdMesa());
+        em.refresh(sesion);
+        if (sesion.activa()) {
+            throw ConflictoException.mesaAbierta(mesas.findById(sesion.getIdMesa()).orElseThrow().getNumero());
+        }
+        if (sesion.saldoPerdido()) {
+            throw ConflictoException.sinSaldo();
+        }
+        Totales t = totales(estado(sesion.getId()));
+        if (t.porConfirmar() > 0) {
+            throw ConflictoException.saldoConPagosPorConfirmar();
+        }
+        if (t.pendiente() <= 0) {
+            throw ConflictoException.sinSaldo();
+        }
+        if (t.pendiente() != montoVisto) {
+            throw ConflictoException.cuentaDesactualizada();
+        }
+        sesion.darSaldoPorPerdido(usuario.id(), t.pendiente(), reloj.instant());
         avisarCambio(sesion);
     }
 
@@ -405,6 +444,28 @@ public class CuentaService {
     public Set<Long> conPendientes(Collection<Long> idsSesion) {
         return estados(List.copyOf(idsSesion)).entrySet().stream()
                 .filter(entrada -> pendientes(entrada.getValue()).dePlata())
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toSet());
+    }
+
+    /**
+     * Antes de confirmar a alguien (o de abrir la mesa) en una mesa que lleva más de 2 horas sin actividad:
+     * si tiene algo pendiente, lanza {@link PendientesDeAntesException} con la lista. La mesa ya está
+     * bloqueada por quien llama.
+     */
+    @Transactional(readOnly = true)
+    public void revisarPendientesDeAntes(SesionMesa sesion, int numeroMesa) {
+        Pendientes p = pendientes(estado(sesion.getId()));
+        if (p.hay()) {
+            throw new PendientesDeAntesException(sesion.getId(), numeroMesa, p.sinPagar(), p.porConfirmar(), p.sinEntregar());
+        }
+    }
+
+    /** De estas sesiones, las que tienen algo pendiente de los que se revisan al cerrar (también sin entregar). */
+    @Transactional(readOnly = true)
+    public Set<Long> conPendientesDeCierre(Collection<Long> idsSesion) {
+        return estados(List.copyOf(idsSesion)).entrySet().stream()
+                .filter(entrada -> pendientes(entrada.getValue()).hay())
                 .map(Map.Entry::getKey)
                 .collect(Collectors.toSet());
     }

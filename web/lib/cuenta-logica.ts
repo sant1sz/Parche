@@ -81,7 +81,7 @@ export function totalConPropina(monto: number, propina: number): string {
 }
 
 /** Propinas de la mesa: las de pagos confirmados y las que esperan confirmación. */
-export function propinasDeLaMesa(mesa: MesaPersonal): { confirmadas: number; porConfirmar: number } {
+export function propinasDeLaMesa(mesa: Pick<MesaPersonal, "cuenta">): { confirmadas: number; porConfirmar: number } {
   let confirmadas = 0;
   let porConfirmar = 0;
   for (const p of mesa.cuenta.pagos) {

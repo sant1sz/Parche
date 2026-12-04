@@ -4,10 +4,7 @@ Decisiones tomadas para bloques futuros. Cuando un punto se implemente, se borra
 
 ## Fase 1
 
-- **Modo mesero, segunda parte (siguiente PR del bloque).** Abrir mesa, agregar personas y pedir por otros ya están:
-  - Mesas con plata pendiente pasadas de tiempo: hoy no se cierran solas, y quien escanea cae en la misma sesión (ve los nombres y las partes sin pagar del grupo anterior; los que se fueron siguen contando en los límites de la mesa). Cerrar la sesión vieja y mostrarla al mesero como "cerrada con saldo pendiente", para que un grupo nuevo no caiga en ella.
-  - Mientras tanto: al confirmar a alguien en una mesa marcada "revisar", mostrar al mesero "Esta mesa tiene pendientes de antes: revísala antes de confirmar".
-  - Para quien tiene celular pero no datos: mostrar la red Wi-Fi del negocio junto al QR de la mesa, configurable por el dueño (en `/personal/pagos` o en una página de ajustes), idealmente como QR de Wi-Fi.
+- **Quien escanea una mesa con pendientes de antes** cae en la sesión anterior hasta que el mesero decide ("Es un grupo nuevo" la cierra): mientras tanto ve los nombres y las partes sin pagar del grupo anterior. Si molesta en la práctica, ocultarle a quien no está confirmado lo de las personas que no son de su grupo.
 - **Pedir después de pagar, desde el celular.** Hoy quien ya pagó su parte le pide al mesero, que lo envía a una parte aparte ("Ana (2)"). Más adelante, que la persona lo haga sola desde su celular, con su propia parte nueva.
 - **Bloque 10: notificaciones push (Web Push)** para los llamados al mesero y para las personas que esperan confirmación. El sonido de hoy solo suena con la vista de mesas abierta y la pantalla encendida; con el celular bloqueado en el bolsillo no suena. En iPhone, Web Push solo funciona con la app instalada en la pantalla de inicio (iOS 16.4 o más reciente).
 - **Reloj del personal:** la cocina ("hace 4 min") y los llamados del mesero ("Esperando 2 min") restan la hora del servidor de la del dispositivo; si la tablet tiene la hora corrida, esos tiempos salen corridos. Corregirlo con la diferencia entre la cabecera `Date` de la respuesta y el reloj local, igual en las dos vistas. Del lado del comensal ya se resolvió: el servidor manda segundos.
