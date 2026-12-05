@@ -26,13 +26,13 @@ const nextConfig: NextConfig = {
       },
     },
   },
-  // El navegador habla solo con la web: /api/* se reenvía al backend. Así la cookie de sesión es
-  // del mismo origen y no hace falta CORS.
   // El service worker se pide siempre al servidor: una versión nueva tiene que llegar en la siguiente
   // visita (README, "App instalable").
   async headers() {
     return [{ source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, max-age=0" }] }];
   },
+  // El navegador habla solo con la web: /api/* se reenvía al backend. Así la cookie de sesión es
+  // del mismo origen y no hace falta CORS.
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${API_URL}/api/:path*` }];
   },

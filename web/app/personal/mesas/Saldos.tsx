@@ -113,6 +113,7 @@ function FilaSaldo({
             ocupado={ocupado}
             hacer={hacer}
             mostrarFalta={false}
+            nivelDelTitulo="h4"
             alCambiar={(mesa) => alCambiar(saldo.idSesion, faltaDe(mesa.cuenta) > 0 ? mesa.cuenta : null)}
           />
 

@@ -51,19 +51,29 @@ async function guardar(nombreCache, peticion, respuesta) {
   await cache.put(peticion, new Response(cuerpo, { status: respuesta.status, statusText: respuesta.statusText, headers: encabezados }));
 }
 
-/** Baja otra vez "Sin conexión" y los archivos que usa. */
+/**
+ * Baja otra vez "Sin conexión" y guarda, en su misma caché, los archivos que usa. Esa caché no se purga
+ * por edad: la página y sus estilos van siempre juntos, y lo que ya no usa se borra aquí. La página es
+ * obligatoria (sin ella, la instalación falla y se reintenta); un archivo que no baje no la frena.
+ */
 async function renovarSinConexion() {
   const respuesta = await fetch(RUTA_SIN_CONEXION, { cache: "reload" });
   if (!respuesta.ok) throw new Error(`Sin conexión respondió ${respuesta.status}`);
   const html = await respuesta.clone().text();
   await guardar(SIN_CONEXION, RUTA_SIN_CONEXION, respuesta);
-  await Promise.all(
-    estaticosDe(html).map(async (ruta) => {
-      const cache = await caches.open(ESTATICOS);
+  const usados = estaticosDe(html);
+  const cache = await caches.open(SIN_CONEXION);
+  await Promise.allSettled(
+    usados.map(async (ruta) => {
       if (await cache.match(ruta)) return;
-      await guardar(ESTATICOS, ruta, await fetch(ruta));
+      const guardada = await caches.match(ruta, { cacheName: ESTATICOS });
+      await guardar(SIN_CONEXION, ruta, guardada ?? (await fetch(ruta)));
     }),
   );
+  const vigentes = new Set([RUTA_SIN_CONEXION, ...usados]);
+  for (const peticion of await cache.keys()) {
+    if (!vigentes.has(new URL(peticion.url).pathname)) await cache.delete(peticion);
+  }
 }
 
 /** Borra lo de más de 30 días y, si aún pasan de 300, los más viejos. */
@@ -113,7 +123,8 @@ self.addEventListener("fetch", (evento) => {
   } else if (regla === "estatico") {
     evento.respondWith(
       (async () => {
-        const guardada = await caches.match(request, { cacheName: ESTATICOS });
+        // En cualquiera de las dos cachés: los de "Sin conexión" también sirven aquí.
+        const guardada = await caches.match(request);
         if (guardada) return guardada;
         const respuesta = await fetch(request);
         evento.waitUntil(guardar(ESTATICOS, request, respuesta.clone()));

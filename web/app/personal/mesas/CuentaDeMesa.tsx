@@ -28,13 +28,17 @@ export function CuentaDeMesa({
   hacer,
   alCambiar,
   mostrarFalta = true,
+  nivelDelTitulo = "h3",
 }: {
   mesa: MesaDeLaCuenta;
   ocupado: boolean;
   hacer: (accion: () => Promise<void>) => Promise<void>;
   alCambiar: (mesa: MesaPersonal) => void;
   mostrarFalta?: boolean;
+  /** "Cuenta" va un nivel debajo del título de lo que la contiene: h3 en una mesa (h2), h4 en un saldo (h3). */
+  nivelDelTitulo?: "h3" | "h4";
 }) {
+  const Titulo = nivelDelTitulo;
   const { cuenta } = mesa;
   const [rechazando, setRechazando] = useState<number | null>(null);
   const [registrando, setRegistrando] = useState(false);
@@ -48,9 +52,9 @@ export function CuentaDeMesa({
   return (
     <section aria-labelledby={`cuenta-${mesa.idSesion}`} className="flex flex-col gap-3">
       <div className="flex items-baseline justify-between gap-3">
-        <h3 id={`cuenta-${mesa.idSesion}`} className="text-heading">
+        <Titulo id={`cuenta-${mesa.idSesion}`} className="text-heading">
           Cuenta
-        </h3>
+        </Titulo>
         {/* "Pagada" ya va junto al número de la mesa: aquí solo lo que falta. */}
         {mostrarFalta && !cuenta.pagada && <span className="text-label">Falta {formatearPesos(cuenta.pendiente + cuenta.porConfirmar)}</span>}
       </div>

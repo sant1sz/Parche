@@ -2,7 +2,7 @@
 
 import { LogOut } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Logotipo } from "@/components/Logotipo";
 import { ErrorApi } from "@/lib/api";
 import { NOMBRE_DEL_ROL, RUTA_INGRESO, salir, usuarioActual, type UsuarioSesion } from "@/lib/sesion";
@@ -20,6 +20,8 @@ type Estado =
 export function InicioPersonal() {
   const [estado, setEstado] = useState<Estado>({ tipo: "cargando" });
   const [saliendo, setSaliendo] = useState(false);
+  const saludo = useRef<HTMLHeadingElement>(null);
+  const enfocarSaludo = useCallback(() => saludo.current?.focus(), []);
 
   const cerrarSesion = useCallback(async () => {
     setSaliendo(true);
@@ -86,7 +88,9 @@ export function InicioPersonal() {
       </header>
 
       <main className="flex flex-1 flex-col justify-center gap-3 px-5 py-6">
-        <h1 className="text-display">Hola, {primerNombre}</h1>
+        <h1 ref={saludo} tabIndex={-1} className="text-display outline-none">
+          Hola, {primerNombre}
+        </h1>
         <p className="text-body text-ink-muted">
           Ingresaste como {NOMBRE_DEL_ROL[usuario.rol].toLowerCase()} en {usuario.negocio.nombre}.
           {usuario.rol === "COCINA"
@@ -95,7 +99,7 @@ export function InicioPersonal() {
               ? " Desde aquí ves las mesas abiertas y la cocina."
               : " Desde aquí puedes ver las mesas abiertas."}
         </p>
-        <TarjetaInstalar />
+        <TarjetaInstalar alQuedarVacia={enfocarSaludo} />
       </main>
 
       <footer className="flex flex-col gap-3 px-5 pb-6 md:flex-row">

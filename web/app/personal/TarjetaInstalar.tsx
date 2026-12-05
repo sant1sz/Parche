@@ -16,18 +16,28 @@ import {
  * personal, nunca con una ventana automática. En Android y Chrome usa el diálogo del navegador; en el
  * iPhone, que no lo tiene, explica los pasos. "Ahora no" la oculta por 7 días y deja en su lugar el
  * enlace "Instalar en el celular", que la vuelve a mostrar. Con la app instalada no aparece nada.
+ *
+ * alQuedarVacia: si después de un toque no queda ni la tarjeta ni el enlace (se instaló, o se canceló el
+ * diálogo del navegador), el foco pasa a donde diga la pantalla, para no perderse.
  */
-export function TarjetaInstalar() {
+export function TarjetaInstalar({ alQuedarVacia }: { alQuedarVacia: () => void }) {
   const { tarjeta, enlace } = useSyncExternalStore(suscribirInstalacion, leerInstalacion, leerInstalacionEnServidor);
   // Al cambiar entre la tarjeta y el enlace, el botón tocado desaparece: el foco pasa al que aparece.
   const [enfocar, setEnfocar] = useState<"tarjeta" | "enlace" | null>(null);
   const titulo = useRef<HTMLHeadingElement>(null);
   const botonEnlace = useRef<HTMLButtonElement>(null);
 
+  // Solo después de un toque, y una vez: un cambio que llegue después (otro aviso del navegador) no
+  // mueve el foco.
   useEffect(() => {
-    if (enfocar === "tarjeta") titulo.current?.focus();
-    if (enfocar === "enlace") botonEnlace.current?.focus();
-  }, [enfocar, tarjeta, enlace]);
+    if (!enfocar) return;
+    if (enfocar === "tarjeta" && tarjeta) titulo.current?.focus();
+    else if (enfocar === "enlace" && enlace) botonEnlace.current?.focus();
+    else if (!tarjeta && !enlace) alQuedarVacia();
+    else return; // Todavía no cambió (por ejemplo, el diálogo del navegador sigue abierto).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setEnfocar(null);
+  }, [enfocar, tarjeta, enlace, alQuedarVacia]);
 
   if (enlace) {
     return (
@@ -70,7 +80,10 @@ export function TarjetaInstalar() {
         {tarjeta === "instalar" && (
           <button
             type="button"
-            onClick={() => void instalar()}
+            onClick={() => {
+              setEnfocar("enlace");
+              void instalar();
+            }}
             className="flex h-12 items-center justify-center gap-2 rounded-md bg-surface px-4 text-label text-ink"
           >
             <Download size={20} strokeWidth={2} aria-hidden="true" />

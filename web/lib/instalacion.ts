@@ -12,6 +12,15 @@ type AvisoInstalacion = Event & {
 
 const CLAVE_OCULTA = "parche.instalar.oculta";
 
+/**
+ * Dónde deja el aviso el script de app/personal/layout.tsx si llega antes de que React cargue: Chrome lo
+ * manda una sola vez por página y, en un celular lento, puede llegar antes de la hidratación.
+ */
+export const AVISO_TEMPRANO = "__parcheAvisoInstalacion";
+
+/** El script, en línea en el layout del personal: guarda el aviso y evita la barra automática de Chrome. */
+export const SCRIPT_AVISO_TEMPRANO = `addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.${AVISO_TEMPRANO}=e});`;
+
 /** En el servidor no se invita: la tarjeta aparece solo cuando el navegador dice qué ofrecer. */
 const EN_EL_SERVIDOR: Invitacion = { tarjeta: null, enlace: false };
 
@@ -41,6 +50,8 @@ export function iniciarInstalacion() {
   } catch {
     // Sin almacenamiento (modo privado estricto): la tarjeta se puede volver a ver, no pasa nada.
   }
+  const temprano = (window as unknown as Record<string, AvisoInstalacion | undefined>)[AVISO_TEMPRANO];
+  if (temprano) aviso = temprano;
   window.addEventListener("beforeinstallprompt", (evento) => {
     // Sin preventDefault Chrome muestra su propia barra; Parche solo invita desde la tarjeta.
     evento.preventDefault();
@@ -65,15 +76,25 @@ export function suscribirInstalacion(oyente: () => void) {
 export const leerInstalacion = () => estado;
 export const leerInstalacionEnServidor = () => EN_EL_SERVIDOR;
 
-/** "Instalar Parche": abre el diálogo del navegador. El aviso sirve una sola vez, se acepte o no. */
+/**
+ * "Instalar Parche": abre el diálogo del navegador. El aviso sirve una sola vez, se acepte o no: si la
+ * persona cancela, cuenta como "Ahora no" (7 días). Si el navegador falla, la tarjeta se va hasta la
+ * próxima vez que lo ofrezca.
+ */
 export async function instalar() {
   const actual = aviso;
   if (!actual) return;
   aviso = null;
-  await actual.prompt();
-  const { outcome } = await actual.userChoice;
-  if (outcome === "accepted") instalada = true;
-  recalcular();
+  try {
+    await actual.prompt();
+    const { outcome } = await actual.userChoice;
+    if (outcome === "accepted") instalada = true;
+    else ocultarInvitacion();
+  } catch {
+    // El aviso ya se había usado o el navegador no lo dejó abrir: no hay nada más que hacer aquí.
+  } finally {
+    recalcular();
+  }
 }
 
 /** "Ahora no": la oculta en este navegador por 7 días (queda el enlace "Instalar en el celular"). */
