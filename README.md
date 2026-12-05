@@ -441,6 +441,40 @@ La pantalla de la cocina está en `/personal/cocina`, para el rol cocina y el du
 - **Aviso de pedido nuevo.** Al abrir la pantalla, "Empezar turno" desbloquea el sonido (los navegadores no dejan sonar nada sin un toque) y pide mantener la pantalla encendida. Cada pedido nuevo suena con dos tonos cortos (Web Audio, sin archivos), entra con la franja amarilla "Nuevo" y suma al título de la pestaña ("(2) Cocina"). Si el sonido quedó bloqueado, arriba dice "Sonido apagado: toca para activarlo".
 - **Tiempo real.** El canal `GET /api/cocina/eventos`, con la misma reconexión que la mesa y el mesero. La mesa ve cada estado ("En preparación", "Listo", "Entregado", "Cancelado") y el mesero ve los pedidos de cada mesa en "En la cocina".
 
+## App instalable
+
+El personal (mesero, cocina y dueño) puede instalar Parche en el celular o la tablet y abrirla desde el ícono, a pantalla completa. Al comensal nunca se le invita a instalar nada: el menú por QR sigue siendo una página web (docs/diseno, "App instalable").
+
+- **Cómo se instala.** En el inicio del personal (`/personal`) aparece la tarjeta "Parche en tu celular", nunca una ventana automática. En Android y Chrome, "Instalar Parche" abre el diálogo del navegador. En el iPhone, que no tiene ese diálogo, la tarjeta explica los pasos: Compartir, "Agregar a inicio", y abrir Parche desde el ícono e ingresar otra vez, porque la app instalada no comparte la sesión con Safari. "Ahora no" la oculta en ese navegador. Instalada, no aparece.
+- **El manifest** (`/app.webmanifest`, armado en `web/lib/instalable.ts`) solo lo enlazan las páginas de `/personal`. No es `app/manifest.ts` a propósito: ese lo enlazaría Next en todas las páginas, también en las del comensal. Abre en `/personal`, a pantalla completa (`standalone`), con el fondo `ground` del tema noche. Los íconos son la "p" del logotipo (192, 512, 512 enmascarable y 180 para el iPhone), en `web/public/iconos/`.
+- **El service worker** (`web/public/sw.js`, escrito a mano, sin dependencias) se registra solo en producción y con alcance `/personal`, así que nunca controla las páginas del comensal. Solo guarda archivos que no cambian: `/_next/static/*` (llevan un hash en el nombre) y `/iconos/`. **Nunca toca `/api/`**: ni los datos de las mesas, ni el canal en vivo, ni la cuenta; tampoco guarda las pantallas, que siempre se piden a la red. Sin red, una pantalla del personal muestra "Sin conexión" (`/sin-conexion`) con "Intentar de nuevo".
+- **Actualizaciones.** `sw.js` se sirve con `Cache-Control: no-cache` y se registra con `updateViaCache: "none"`; al volver a la app se busca una versión nueva, y la nueva reemplaza a la anterior de una vez (`skipWaiting` y `clients.claim`). Como no guarda pantallas ni datos, no quedan versiones viejas mezcladas con nuevas. Al activarse, borra lo guardado de más de 30 días y, si pasa de 300 archivos, los más viejos.
+- **Pruebas.** `web/lib/sw.test.ts` carga `sw.js` y prueba qué hace con cada petición (`/api/`, el canal en vivo, la cuenta, otros orígenes, las pantallas del comensal); `web/lib/instalable.test.ts` prueba el manifest y cuándo se invita a instalar.
+
+### Regenerar los íconos
+
+Los PNG se generan desde `/diseno/icono` con la fuente del logotipo, y se suben al repositorio. Con la web corriendo (`npm run dev`) y un Edge o Chrome abierto con el puerto de depuración:
+
+```powershell
+cd web
+Start-Process msedge "--headless=new", "--remote-debugging-port=9222", "--user-data-dir=$env:TEMP\parche-iconos"
+node scripts/iconos.mjs http://localhost:3000 9222
+```
+
+### Probarla en el celular
+
+El service worker y la instalación necesitan HTTPS (o `localhost`). Lo más simple es un túnel rápido de Cloudflare, sin cuenta, hacia la web en modo producción:
+
+```powershell
+winget install --id Cloudflare.cloudflared   # una sola vez
+cd web
+npm run build
+npm start                                     # en otra terminal; antes, detén `npm run dev`
+cloudflared tunnel --url http://localhost:3000
+```
+
+`cloudflared` imprime una dirección `https://….trycloudflare.com`: ábrela en el celular, en `/personal`. **Cierra el túnel (Ctrl+C) al terminar cada prueba:** mientras esté abierto, la app y la demo quedan expuestas en internet para cualquiera que tenga la dirección.
+
 ## Base de datos y datos de ejemplo
 
 - El esquema se define **solo** con migraciones versionadas en `db/migration` (`V{n}__descripcion.sql`). Las migraciones ya aplicadas no se editan.
