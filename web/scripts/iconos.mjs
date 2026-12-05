@@ -1,5 +1,5 @@
 // Genera los íconos de la app instalable (public/iconos/*.png) a partir de la página /diseno/icono, que
-// los dibuja con los tokens y la fuente del sitio (docs/diseno, "App instalable"). Usa un Edge o Chrome
+// los dibuja en canvas con los tokens y la fuente del sitio (docs/diseno, "App instalable"). Usa un Edge o Chrome
 // sin interfaz por el protocolo de depuración: sin dependencias. Los PNG quedan en el repositorio; se
 // vuelven a generar solo si cambia el diseño del ícono.
 //
@@ -43,21 +43,22 @@ await enviar("Page.navigate", { url: `${base}/diseno/icono` }, sessionId);
 const evaluar = async (expresion) =>
   (await enviar("Runtime.evaluate", { expression: expresion, returnByValue: true, awaitPromise: true }, sessionId)).result?.value;
 
-// Espera a que la página y su fuente estén listas: sin Bricolage, la letra saldría en otra fuente.
+// Espera a que la página dibuje los íconos, ya con su fuente: sin Bricolage, la letra saldría en otra.
 for (let i = 0; i < 100; i++) {
-  if (await evaluar(`document.readyState === "complete" && document.fonts.status === "loaded" && !!document.getElementById("icono-512")`)) break;
+  if (await evaluar(`document.body?.dataset.iconosListos === "true"`)) break;
   await new Promise((ok) => setTimeout(ok, 100));
 }
-const fuente = await evaluar(`getComputedStyle(document.querySelector("#icono-512 span")).fontFamily`);
-if (!/bricolage/i.test(fuente ?? "")) throw new Error(`La letra no está en Bricolage (${fuente}).`);
+const iconos = await evaluar(
+  `[...document.querySelectorAll("canvas[data-lado]")].map((c) => ({ id: c.id, lado: c.width, alto: c.dataset.alto, fuente: c.dataset.fuente, png: c.toDataURL("image/png") }))`,
+);
+if (!iconos?.length) throw new Error("La página no dibujó los íconos.");
+const cargada = await evaluar(`document.fonts.check("800 100px " + ${JSON.stringify(iconos[0].fuente ?? "")})`);
+if (!/bricolage/i.test(iconos[0].fuente ?? "") || !cargada) throw new Error(`La letra no está en Bricolage (${iconos[0].fuente}).`);
 
 mkdirSync(destino, { recursive: true });
-const ids = await evaluar(`[...document.querySelectorAll("[data-lado]")].map((e) => e.id)`);
-for (const nombre of ids) {
-  const caja = await evaluar(`(() => { const r = document.getElementById(${JSON.stringify(nombre)}).getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`);
-  const { data } = await enviar("Page.captureScreenshot", { format: "png", clip: { ...caja, scale: 1 } }, sessionId);
-  writeFileSync(resolve(destino, `${nombre}.png`), Buffer.from(data, "base64"));
-  console.log(`iconos: public/iconos/${nombre}.png (${caja.width} px)`);
+for (const { id: nombre, lado, alto, png } of iconos) {
+  writeFileSync(resolve(destino, `${nombre}.png`), Buffer.from(png.replace(/^data:image\/png;base64,/, ""), "base64"));
+  console.log(`iconos: public/iconos/${nombre}.png (${lado} px, letra al ${Math.round(alto * 100)} % del alto)`);
 }
 await enviar("Target.closeTarget", { targetId });
 ws.close();

@@ -39,15 +39,32 @@ export function manifest() {
 export const COLOR_DEL_TEMA = GROUND_NOCHE;
 
 /**
- * Lo que la tarjeta "Parche en tu celular" muestra:
- *  - "instalar": el navegador ofrece instalarla (Android, Chrome o Edge): botón "Instalar Parche".
- *  - "iphone": Safari no tiene botón para instalar: los pasos de "Agregar a inicio".
- *  - null: ya está instalada, la ocultó con "Ahora no" o el navegador no la puede instalar.
+ * Lo que el inicio del personal muestra para invitar a instalar la app:
+ *  - tarjeta "instalar": el navegador ofrece instalarla (Android, Chrome o Edge): botón "Instalar Parche".
+ *  - tarjeta "iphone": Safari no tiene botón para instalar: los pasos de "Agregar a inicio".
+ *  - enlace: la tarjeta se ocultó con "Ahora no", pero se puede instalar: "Instalar en el celular" la
+ *    vuelve a mostrar.
+ * Ya instalada, o en un navegador que no la puede instalar, nada.
  */
-export function invitacion(entorno: { instalada: boolean; oculta: boolean; hayAviso: boolean; ios: boolean }): "instalar" | "iphone" | null {
-  if (entorno.instalada || entorno.oculta) return null;
-  if (entorno.hayAviso) return "instalar";
-  return entorno.ios ? "iphone" : null;
+export type Invitacion = { tarjeta: "instalar" | "iphone" | null; enlace: boolean };
+
+export function invitacion(entorno: { instalada: boolean; oculta: boolean; hayAviso: boolean; ios: boolean }): Invitacion {
+  const forma = entorno.instalada ? null : entorno.hayAviso ? "instalar" : entorno.ios ? "iphone" : null;
+  if (!forma) return { tarjeta: null, enlace: false };
+  return entorno.oculta ? { tarjeta: null, enlace: true } : { tarjeta: forma, enlace: false };
+}
+
+/** "Ahora no" oculta la tarjeta por 7 días; después vuelve a aparecer. */
+export const DIAS_OCULTA = 7;
+
+/**
+ * Si la tarjeta sigue oculta, según lo guardado al tocar "Ahora no" (la hora, en milisegundos). Un valor
+ * que no es una hora, o una hora en el futuro (el reloj del celular cambió), no la oculta.
+ */
+export function sigueOculta(guardada: string | null, ahora: number): boolean {
+  if (guardada === null) return false;
+  const pasado = ahora - Number(guardada);
+  return Number.isFinite(pasado) && pasado >= 0 && pasado < DIAS_OCULTA * 24 * 60 * 60 * 1000;
 }
 
 /** iPhone o iPad. El iPad con iPadOS se presenta como Mac, pero tiene pantalla táctil. */

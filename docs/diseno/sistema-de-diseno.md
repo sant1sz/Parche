@@ -123,14 +123,15 @@ Este es un primer sistema, pequeño a propósito: colores en dos temas, tipograf
 ## App instalable
 
 - Solo el personal la instala (mesero, cocina y dueño): la usan todos los días. Al comensal nunca se le invita a instalar nada; usa Parche una vez por visita.
-- **Ícono.** La "p" del logotipo, en Bricolage 800 y `accent-text` (`noche`) sobre `ground` (`noche`), grande y centrada a ojo: el ojo de la "p" va un poco arriba del centro para que el conjunto, con su trazo hacia abajo, se vea equilibrado. Es lo único de esta parte con carácter propio: entre los íconos del celular se reconoce por la letra, no por un dibujo. Sin bordes, sombras ni degradados.
-  - 192 y 512 px; 512 "maskable" con la letra dentro del círculo central del 80 % (Android recorta el resto); 180 px para el iPhone (`apple-touch-icon`, que iOS redondea solo).
-  - Los PNG salen de `web/scripts/iconos.mjs`, que los dibuja con estos tokens. No se editan a mano.
+- **Ícono.** La "p" del logotipo, en Bricolage 800 y `accent-text` (`noche`) sobre `ground` (`noche`). La letra ocupa el 62 % del alto (lo que se ve, del tope del ojo al final del trazo) y su tinta va centrada: el ojo cae un poco arriba del centro y el trazo baja, con aire arriba y abajo para que no toque los bordes ni las esquinas que redondea el celular. Es lo único de esta parte con carácter propio: entre los íconos del celular se reconoce por la letra, no por un dibujo. Sin bordes, sombras ni degradados.
+  - 192 y 512 px; 512 "maskable" con la letra un poco más chica (60 %), para que las esquinas de su caja queden dentro del círculo central del 80 % (Android recorta el resto); 180 px para el iPhone (`apple-touch-icon`, que iOS redondea solo).
+  - Los PNG salen de `web/scripts/iconos.mjs`, que los dibuja en canvas con estos tokens midiendo la tinta de la letra. No se editan a mano.
 - **Manifest:** "Parche", `standalone` (sin barra del navegador, con la hora y la batería), `theme_color` y `background_color` en `ground` (`noche`), y empieza en `/personal`.
 - **"Parche en tu celular"** es una tarjeta en el inicio del personal, debajo del saludo, con borde `line` y `radius-lg`. No se abre sola ni tapa nada; desaparece con la app instalada.
   - En Android o Chrome: "Instálala para abrirla desde el inicio, como cualquier app." con "Instalar Parche" (`surface`, con ícono). La acción principal de la pantalla sigue siendo la del pie.
   - En el iPhone (Safari no tiene botón para instalar): los pasos, numerados porque son una secuencia. 1. Toca Compartir (con su ícono). 2. Elige "Agregar a inicio". 3. Abre Parche desde el ícono e ingresa otra vez: la app no comparte la sesión con Safari.
-  - "Ahora no" (texto `ink-muted`) la oculta en ese navegador.
+  - "Ahora no" (texto `ink-muted`) la oculta en ese navegador por 7 días; después vuelve a aparecer.
+  - Mientras está oculta, en su lugar queda un enlace discreto, "Instalar en el celular" (`small` `ink-muted`, subrayado, con el ícono de descarga y 44 px de alto), que la vuelve a mostrar. Con la app instalada, o en un navegador que no la puede instalar, no aparece ni la tarjeta ni el enlace.
 - **Sin conexión.** Si una pantalla del personal no carga por falta de internet, el service worker muestra una página mínima en `noche`: el logotipo, "Sin conexión" en `title`, "Parche necesita internet para mostrar las mesas y la cocina. Revisa el Wi-Fi o los datos del celular." en `body` y "Intentar de nuevo" en `accent`, la única acción.
 
 ## Acciones en listas del personal

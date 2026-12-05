@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ALCANCE_APP, esIos, invitacion, manifest } from "./instalable.ts";
+import { ALCANCE_APP, DIAS_OCULTA, esIos, invitacion, manifest, sigueOculta } from "./instalable.ts";
 
 test("el manifest es de la app del personal: empieza en /personal, standalone y con los íconos", () => {
   const m = manifest();
@@ -16,13 +16,35 @@ test("el manifest es de la app del personal: empieza en /personal, standalone y 
   );
 });
 
-test("la invitación: instalar si el navegador lo ofrece, los pasos en el iPhone, nada si ya está o la ocultó", () => {
+test("la invitación: instalar si el navegador lo ofrece, los pasos en el iPhone, nada si ya está o no se puede", () => {
   const base = { instalada: false, oculta: false, hayAviso: false, ios: false };
-  assert.equal(invitacion({ ...base, hayAviso: true }), "instalar");
-  assert.equal(invitacion({ ...base, ios: true }), "iphone");
-  assert.equal(invitacion(base), null);
-  assert.equal(invitacion({ ...base, ios: true, instalada: true }), null);
-  assert.equal(invitacion({ ...base, hayAviso: true, oculta: true }), null);
+  const nada = { tarjeta: null, enlace: false };
+  assert.deepEqual(invitacion({ ...base, hayAviso: true }), { tarjeta: "instalar", enlace: false });
+  assert.deepEqual(invitacion({ ...base, ios: true }), { tarjeta: "iphone", enlace: false });
+  assert.deepEqual(invitacion(base), nada);
+  assert.deepEqual(invitacion({ ...base, ios: true, instalada: true }), nada);
+  assert.deepEqual(invitacion({ ...base, hayAviso: true, instalada: true, oculta: true }), nada);
+});
+
+test("con \"Ahora no\", el enlace \"Instalar en el celular\" en vez de la tarjeta, si se puede instalar", () => {
+  const base = { instalada: false, oculta: true, hayAviso: false, ios: false };
+  assert.deepEqual(invitacion({ ...base, hayAviso: true }), { tarjeta: null, enlace: true });
+  assert.deepEqual(invitacion({ ...base, ios: true }), { tarjeta: null, enlace: true });
+  assert.deepEqual(invitacion(base), { tarjeta: null, enlace: false });
+});
+
+test("\"Ahora no\" dura 7 días", () => {
+  const DIA = 24 * 60 * 60 * 1000;
+  const tocado = Date.UTC(2026, 11, 1, 15, 0);
+  assert.equal(DIAS_OCULTA, 7);
+  assert.equal(sigueOculta(null, tocado), false);
+  assert.equal(sigueOculta(String(tocado), tocado), true);
+  assert.equal(sigueOculta(String(tocado), tocado + 7 * DIA - 1), true);
+  assert.equal(sigueOculta(String(tocado), tocado + 7 * DIA), false);
+  // Lo que guardaba la versión anterior ("1") o algo que no es una hora, y un reloj que se atrasó.
+  assert.equal(sigueOculta("1", tocado), false);
+  assert.equal(sigueOculta("x", tocado), false);
+  assert.equal(sigueOculta(String(tocado + DIA), tocado), false);
 });
 
 test("iPhone, iPad (que se presenta como Mac) y no un Mac de escritorio ni Android", () => {

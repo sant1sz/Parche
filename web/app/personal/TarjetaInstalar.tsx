@@ -1,11 +1,12 @@
 "use client";
 
 import { Download, Share } from "lucide-react";
-import { useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   instalar,
   leerInstalacion,
   leerInstalacionEnServidor,
+  mostrarInvitacion,
   ocultarInvitacion,
   suscribirInstalacion,
 } from "@/lib/instalacion";
@@ -13,20 +14,46 @@ import {
 /**
  * "Parche en tu celular" (docs/diseno, "App instalable"): invita a instalar la app desde el inicio del
  * personal, nunca con una ventana automática. En Android y Chrome usa el diálogo del navegador; en el
- * iPhone, que no lo tiene, explica los pasos. Si ya está instalada, o el usuario tocó "Ahora no", no
- * aparece.
+ * iPhone, que no lo tiene, explica los pasos. "Ahora no" la oculta por 7 días y deja en su lugar el
+ * enlace "Instalar en el celular", que la vuelve a mostrar. Con la app instalada no aparece nada.
  */
 export function TarjetaInstalar() {
-  const { invitacion } = useSyncExternalStore(suscribirInstalacion, leerInstalacion, leerInstalacionEnServidor);
-  if (!invitacion) return null;
+  const { tarjeta, enlace } = useSyncExternalStore(suscribirInstalacion, leerInstalacion, leerInstalacionEnServidor);
+  // Al cambiar entre la tarjeta y el enlace, el botón tocado desaparece: el foco pasa al que aparece.
+  const [enfocar, setEnfocar] = useState<"tarjeta" | "enlace" | null>(null);
+  const titulo = useRef<HTMLHeadingElement>(null);
+  const botonEnlace = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (enfocar === "tarjeta") titulo.current?.focus();
+    if (enfocar === "enlace") botonEnlace.current?.focus();
+  }, [enfocar, tarjeta, enlace]);
+
+  if (enlace) {
+    return (
+      <button
+        ref={botonEnlace}
+        type="button"
+        onClick={() => {
+          setEnfocar("tarjeta");
+          mostrarInvitacion();
+        }}
+        className="-ml-1 flex h-11 items-center gap-2 self-start px-1 text-small text-ink-muted underline underline-offset-4"
+      >
+        <Download size={16} strokeWidth={2} aria-hidden="true" />
+        Instalar en el celular
+      </button>
+    );
+  }
+  if (!tarjeta) return null;
 
   return (
     <section aria-labelledby="instalar-titulo" className="mt-3 flex flex-col gap-3 rounded-lg border border-line p-4">
-      <h2 id="instalar-titulo" className="text-heading">
+      <h2 id="instalar-titulo" ref={titulo} tabIndex={-1} className="text-heading outline-none">
         Parche en tu celular
       </h2>
 
-      {invitacion === "instalar" ? (
+      {tarjeta === "instalar" ? (
         <p className="text-body text-ink-muted">Instálala para abrirla desde el inicio, como cualquier app.</p>
       ) : (
         <ol className="flex list-decimal flex-col gap-2 pl-6 text-body text-ink-muted marker:text-ink">
@@ -40,7 +67,7 @@ export function TarjetaInstalar() {
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        {invitacion === "instalar" && (
+        {tarjeta === "instalar" && (
           <button
             type="button"
             onClick={() => void instalar()}
@@ -52,9 +79,12 @@ export function TarjetaInstalar() {
         )}
         <button
           type="button"
-          onClick={ocultarInvitacion}
+          onClick={() => {
+            setEnfocar("enlace");
+            ocultarInvitacion();
+          }}
           // Solo (en el iPhone), se alinea con el texto de arriba; el relleno sigue siendo área de toque.
-          className={`flex h-12 items-center px-3 text-label text-ink-muted ${invitacion === "iphone" ? "-ml-3" : ""}`}
+          className={`flex h-12 items-center px-3 text-label text-ink-muted ${tarjeta === "iphone" ? "-ml-3" : ""}`}
         >
           Ahora no
         </button>

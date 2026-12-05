@@ -1,4 +1,4 @@
-import { esIos, invitacion } from "./instalable.ts";
+import { esIos, invitacion, sigueOculta, type Invitacion } from "./instalable.ts";
 
 // Estado de la instalación de la app en este navegador, para la tarjeta "Parche en tu celular". Vive fuera
 // de React porque el aviso de instalación (beforeinstallprompt) llega una sola vez y puede llegar antes de
@@ -10,25 +10,21 @@ type AvisoInstalacion = Event & {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 };
 
-export type EstadoInstalacion = {
-  invitacion: "instalar" | "iphone" | null;
-};
-
 const CLAVE_OCULTA = "parche.instalar.oculta";
 
 /** En el servidor no se invita: la tarjeta aparece solo cuando el navegador dice qué ofrecer. */
-const EN_EL_SERVIDOR: EstadoInstalacion = { invitacion: null };
+const EN_EL_SERVIDOR: Invitacion = { tarjeta: null, enlace: false };
 
 let aviso: AvisoInstalacion | null = null;
 let instalada = false;
 let oculta = false;
 let ios = false;
-let estado: EstadoInstalacion = EN_EL_SERVIDOR;
+let estado: Invitacion = EN_EL_SERVIDOR;
 let iniciado = false;
 const oyentes = new Set<() => void>();
 
 function recalcular() {
-  estado = { invitacion: invitacion({ instalada, oculta, hayAviso: aviso !== null, ios }) };
+  estado = invitacion({ instalada, oculta, hayAviso: aviso !== null, ios });
   oyentes.forEach((oyente) => oyente());
 }
 
@@ -41,7 +37,7 @@ export function iniciarInstalacion() {
     (navigator as Navigator & { standalone?: boolean }).standalone === true;
   ios = esIos(navigator.userAgent, navigator.maxTouchPoints);
   try {
-    oculta = localStorage.getItem(CLAVE_OCULTA) === "1";
+    oculta = sigueOculta(localStorage.getItem(CLAVE_OCULTA), Date.now());
   } catch {
     // Sin almacenamiento (modo privado estricto): la tarjeta se puede volver a ver, no pasa nada.
   }
@@ -80,13 +76,24 @@ export async function instalar() {
   recalcular();
 }
 
-/** "Ahora no": no vuelve a aparecer en este navegador. */
+/** "Ahora no": la oculta en este navegador por 7 días (queda el enlace "Instalar en el celular"). */
 export function ocultarInvitacion() {
   oculta = true;
   try {
-    localStorage.setItem(CLAVE_OCULTA, "1");
+    localStorage.setItem(CLAVE_OCULTA, String(Date.now()));
   } catch {
     // Sin almacenamiento: se oculta hasta recargar.
+  }
+  recalcular();
+}
+
+/** "Instalar en el celular": vuelve a mostrar la tarjeta. */
+export function mostrarInvitacion() {
+  oculta = false;
+  try {
+    localStorage.removeItem(CLAVE_OCULTA);
+  } catch {
+    // Sin almacenamiento: no había nada guardado.
   }
   recalcular();
 }
