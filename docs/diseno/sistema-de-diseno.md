@@ -108,7 +108,7 @@ Este es un primer sistema, pequeño a propósito: colores en dos temas, tipograf
   - "Es el mismo grupo: confirmar" (`ink`, el caso más común), "Es un grupo nuevo: cerrar la anterior" (`surface`) y "Cancelar" (texto `ink-muted`). Cerrar la anterior no pierde nada: su saldo pasa a "Saldos pendientes".
   - Después de cerrar la anterior, arriba de la vista, como `role="status"` y con "Entendido" (`surface`): "Cerramos la sesión anterior de la mesa 4. Su saldo quedó en Saldos pendientes. Quienes llegaron deben escanear el código otra vez."
   - En "Abrir mesa", una mesa en ese estado sí se puede tocar: va en `surface` con "Revisar" escrito debajo del número. Abre la misma hoja, con "Es el mismo grupo: ir a la mesa" (`ink`, cierra la hoja y lleva a su tarjeta) y "Es un grupo nuevo: cerrar la anterior y abrirla" (`surface`).
-- **Saldos pendientes.** Debajo de las mesas abiertas, solo si hay alguno: "Saldos pendientes" en `title` y, en `small` `ink-muted`, "Mesas cerradas con plata pendiente, de los últimos 30 días." Cada saldo es una tarjeta como las de las mesas (borde `line`): "Mesa 4" en `heading`, lo que falta a la derecha en `label`, y en `small` `ink-muted` "Se cerró hace 2 h". Debajo, la misma "Cuenta" de una mesa abierta: cada parte con su estado, los pagos por confirmar con "Confirmar" y "No llegó", y "Registrar pago" (`surface`). Cuando no queda nada por cobrar, el saldo sale de la lista.
+- **Saldos pendientes.** Debajo de las mesas abiertas, solo si hay alguno: "Saldos pendientes" en `title` y, en `small` `ink-muted`, "Mesas cerradas con plata pendiente, de los últimos 30 días." Los saldos son una lista de filas que se abren (ver "Filas que se abren"): cerrada, cada fila es una línea, "Mesa 1 · jueves · Falta $59.500" ("Mesa 1" y lo que falta en `label` `ink`; el día en `body` `ink-muted`: "hace 2 h" en las últimas 24 h, el día de la semana en la última semana y "20 nov" antes). Abierta, primero "Se cerró el jueves a las 11:02 p. m." en `small` `ink-muted` (en las últimas 24 h, "Se cerró hace 2 h 10 min"; pasada una semana, la fecha: "Se cerró el 20 de noviembre a las 11:02 p. m."), y debajo la misma "Cuenta" de una mesa abierta: cada parte con su estado, los pagos por confirmar con "Confirmar" y "No llegó", y "Registrar pago" (`surface`). Cuando no queda nada por cobrar, el saldo sale de la lista.
 - **Dar por perdido** (solo el dueño; el mesero no ve el botón). "Dar por perdido" en `surface`, con segunda confirmación en el mismo lugar, en un recuadro con borde `line`: "¿Dar por perdidos $18.000 de la mesa 4? Sale de esta lista y queda registrado que lo hiciste tú." "Cancelar" es la destacada (`ink`) y va primero; "Dar por perdido" va como texto `danger` con ícono, sin relleno: no se deshace. Con pagos por confirmar no se ofrece: en su lugar, en `small` `ink-muted`, "Primero confirma o marca \"No llegó\" en los pagos por confirmar."
 
 ## Wi-Fi
@@ -120,6 +120,20 @@ Este es un primer sistema, pequeño a propósito: colores en dos temas, tipograf
   - La vista del mesero: botón de ícono (`surface`, 44 px, `aria-label="Compartir el Wi-Fi"`) junto a "Abrir mesa".
 - **La tarjeta para imprimir** (`/personal/pagos/wifi`) es lo único de esta parte con carácter propio: va siempre en el tema `dia`, sobre papel. El nombre del negocio en `display`, "Wi-Fi" en `title`, el QR grande (6 cm), y la red y la clave en `title`, para leerlas desde la mesa. Abajo, en `body`: "Escanea con la cámara para conectarte. Después, escanea el código de tu mesa para pedir." En la pantalla, encima de la tarjeta, "Imprimir" en `accent` y "Volver" (`surface`); al imprimir solo sale la tarjeta, con un borde `line` para recortarla.
 
+## App instalable
+
+- Solo el personal la instala (mesero, cocina y dueño): la usan todos los días. Al comensal nunca se le invita a instalar nada; usa Parche una vez por visita.
+- **Ícono.** La "p" del logotipo, en Bricolage 800 y `accent-text` (`noche`) sobre `ground` (`noche`). La letra ocupa el 62 % del alto (lo que se ve, del tope del ojo al final del trazo) y su tinta va centrada: el ojo cae un poco arriba del centro y el trazo baja, con aire arriba y abajo para que no toque los bordes ni las esquinas que redondea el celular. Es lo único de esta parte con carácter propio: entre los íconos del celular se reconoce por la letra, no por un dibujo. Sin bordes, sombras ni degradados.
+  - 192 y 512 px; 512 "maskable" con la letra un poco más chica (60 %), para que las esquinas de su caja queden dentro del círculo central del 80 % (Android recorta el resto); 180 px para el iPhone (`apple-touch-icon`, que iOS redondea solo).
+  - Los PNG salen de `web/scripts/iconos.mjs`, que los dibuja en canvas con estos tokens midiendo la tinta de la letra. No se editan a mano.
+- **Manifest:** "Parche", `standalone` (sin barra del navegador, con la hora y la batería), `theme_color` y `background_color` en `ground` (`noche`), y empieza en `/personal`.
+- **"Parche en tu celular"** es una tarjeta en el inicio del personal, debajo del saludo, con borde `line` y `radius-lg`. No se abre sola ni tapa nada; desaparece con la app instalada.
+  - En Android o Chrome: "Instálala para abrirla desde el inicio, como cualquier app." con "Instalar Parche" (`surface`, con ícono). La acción principal de la pantalla sigue siendo la del pie.
+  - En el iPhone (Safari no tiene botón para instalar): los pasos, numerados porque son una secuencia. 1. Toca Compartir (con su ícono). 2. Elige "Agregar a inicio". 3. Abre Parche desde el ícono e ingresa otra vez: la app no comparte la sesión con Safari.
+  - "Ahora no" (texto `ink-muted`) la oculta en ese navegador por 7 días; después vuelve a aparecer.
+  - Mientras está oculta, en su lugar queda un enlace discreto, "Instalar en el celular" (`small` `ink-muted`, subrayado, con el ícono de descarga y 44 px de alto), que la vuelve a mostrar. Con la app instalada, o en un navegador que no la puede instalar, no aparece ni la tarjeta ni el enlace.
+- **Sin conexión.** Si una pantalla del personal no carga por falta de internet, el service worker muestra una página mínima en `noche`: el logotipo, "Sin conexión" en `title`, "Parche necesita internet para mostrar las mesas y la cocina. Revisa el Wi-Fi o los datos del celular." en `body` y "Intentar de nuevo" en `accent`, la única acción.
+
 ## Acciones en listas del personal
 
 - En las vistas del personal con varios elementos en la misma pantalla (por ejemplo, las mesas abiertas), `accent` no alcanza: es una sola acción principal por pantalla.
@@ -130,6 +144,15 @@ Este es un primer sistema, pequeño a propósito: colores en dos temas, tipograf
 - **"Pagada" va una sola vez**, junto al número de la mesa. La sección "Cuenta" de la tarjeta solo dice lo que falta ("Falta $25.000").
 - `accent` sigue reservado para la única acción principal de la pantalla, si la hay.
 - **Estado de la actualización:** bajo el título de una vista del personal que se actualiza sola, en `small` `ink-muted` y como `role="status"`: "En vivo: los cambios llegan al instante." o "Reconectando. Mientras tanto, se actualiza cada 15 segundos." Sin colores ni íconos: no es un error. El menú del cliente no muestra este estado.
+
+## Filas que se abren
+
+- Para listas que se revisan de vez en cuando y donde cada elemento tiene mucho adentro (por ejemplo, "Saldos pendientes"): cerradas, se lee la lista entera de un vistazo; se abre solo la que se va a trabajar.
+- La lista va en un solo recuadro con borde `line` y `radius-lg`, con las filas separadas por `line`; en pantallas anchas no pasa de 672 px (`max-w-2xl`).
+- **Fila cerrada:** una línea con lo que identifica al elemento y lo que pide atención, separados por " · " (por ejemplo, "Mesa 1 · jueves · Falta $59.500"). Lo que identifica y el monto en `label` `ink`; el resto en `body` `ink-muted`. A la derecha, una flecha hacia abajo en `ink-muted`. Toda la fila es el botón (al menos 56 px de alto) y lleva `aria-expanded`.
+- **Fila abierta:** la flecha gira hacia arriba (sin animación con movimiento reducido) y el contenido aparece debajo, dentro del mismo recuadro, con el mismo relleno lateral. Varias pueden estar abiertas a la vez; tocar la fila otra vez la cierra.
+- Las acciones van dentro de la fila abierta, nunca en la línea cerrada: así no se toca "Registrar pago" o "Dar por perdido" por error al pasar por la lista.
+- Las fechas se leen días después: en las últimas 24 h, "hace 2 h"; en la última semana, el día ("el jueves a las 11:02 p. m."); antes, la fecha ("el 20 de noviembre a las 11:02 p. m."). Siempre en la hora de Colombia, "a la 1:05" y "a las 11:02". En la línea cerrada, la forma corta: "hace 2 h", "jueves", "20 nov".
 
 ## Pantalla de cocina
 

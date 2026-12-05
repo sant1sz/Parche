@@ -158,12 +158,3 @@ export const cerrarMesa = (idSesion: number, forzar = false) =>
     ...(forzar ? { body: JSON.stringify({ forzar: true }) } : {}),
   });
 
-/** "hace 5 min", "hace 2 h 10 min". */
-export function hace(fechaIso: string, ahora: number = Date.now()): string {
-  const minutos = Math.max(0, Math.floor((ahora - new Date(fechaIso).getTime()) / 60_000));
-  if (minutos < 1) return "hace un momento";
-  if (minutos < 60) return `hace ${minutos} min`;
-  const horas = Math.floor(minutos / 60);
-  const resto = minutos % 60;
-  return resto === 0 ? `hace ${horas} h` : `hace ${horas} h ${resto} min`;
-}
