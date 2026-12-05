@@ -6,12 +6,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Avatar, colorFijo } from "@/components/Avatar";
 import { Logotipo } from "@/components/Logotipo";
 import { ErrorApi } from "@/lib/api";
+import { hace } from "@/lib/formato";
 import {
   cancelarPedido,
   cerrarMesa,
   confirmarComensales,
   entregarPedido,
-  hace,
   mesasAbiertas,
   retirarComensal,
   type EstadoSesion,
