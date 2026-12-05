@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Logotipo } from "@/components/Logotipo";
 import { ErrorApi } from "@/lib/api";
 import { NOMBRE_DEL_ROL, RUTA_INGRESO, salir, usuarioActual, type UsuarioSesion } from "@/lib/sesion";
+import { TarjetaInstalar } from "./TarjetaInstalar";
 
 type Estado =
   | { tipo: "cargando" }
@@ -94,6 +95,7 @@ export function InicioPersonal() {
               ? " Desde aquí ves las mesas abiertas y la cocina."
               : " Desde aquí puedes ver las mesas abiertas."}
         </p>
+        <TarjetaInstalar />
       </main>
 
       <footer className="flex flex-col gap-3 px-5 pb-6 md:flex-row">
