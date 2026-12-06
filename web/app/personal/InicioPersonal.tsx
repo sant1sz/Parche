@@ -6,7 +6,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Logotipo } from "@/components/Logotipo";
 import { ErrorApi } from "@/lib/api";
 import { NOMBRE_DEL_ROL, RUTA_INGRESO, salir, usuarioActual, type UsuarioSesion } from "@/lib/sesion";
+import { desactivarAlSalir } from "@/lib/push";
 import { TarjetaInstalar } from "./TarjetaInstalar";
+import { TarjetaNotificaciones } from "./TarjetaNotificaciones";
 
 type Estado =
   | { tipo: "cargando" }
@@ -25,6 +27,8 @@ export function InicioPersonal() {
 
   const cerrarSesion = useCallback(async () => {
     setSaliendo(true);
+    // Primero las notificaciones de este dispositivo: después de salir, la API ya no lo permite.
+    await desactivarAlSalir();
     await salir().catch(() => undefined);
     // Navegación completa: descarta todo el estado de la sesión anterior (Next conserva el estado
     // de las rutas visitadas, y el formulario de ingreso volvería tal como quedó).
@@ -100,6 +104,7 @@ export function InicioPersonal() {
               : " Desde aquí puedes ver las mesas abiertas."}
         </p>
         <TarjetaInstalar alQuedarVacia={enfocarSaludo} />
+        <TarjetaNotificaciones rol={usuario.rol} />
       </main>
 
       <footer className="flex flex-col gap-3 px-5 pb-6 md:flex-row">

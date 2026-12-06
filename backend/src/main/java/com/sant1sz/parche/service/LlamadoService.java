@@ -116,6 +116,7 @@ public class LlamadoService {
             sesion.registrarActividad(ahora);
         }
         avisarCambio(sesion);
+        avisos.publishEvent(new AvisoPush(sesion.getIdNegocio(), sesion.getId(), AvisoPush.Tipo.LLAMADO));
     }
 
     /** "Ya no lo necesito". Sin llamado activo no hace nada. */
@@ -146,6 +147,7 @@ public class LlamadoService {
         }
         llamado.recordar(ahora);
         avisarCambio(sesion);
+        avisos.publishEvent(new AvisoPush(sesion.getIdNegocio(), sesion.getId(), AvisoPush.Tipo.RECORDATORIO));
     }
 
     /**

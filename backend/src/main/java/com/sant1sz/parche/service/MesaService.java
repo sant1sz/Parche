@@ -122,6 +122,7 @@ public class MesaService {
         // quieta no borra la marca "revisar" antes de que el mesero vea los pendientes de antes.
 
         avisos.publishEvent(new AvisoTiempoReal.CambioEnMesa(sesion.getIdNegocio(), sesion.getId()));
+        avisos.publishEvent(new AvisoPush(sesion.getIdNegocio(), sesion.getId(), AvisoPush.Tipo.POR_CONFIRMAR));
 
         ComensalActual actual = new ComensalActual(
                 comensal.getId(), sesion.getId(), mesa.getId(), mesa.getNumero(), NegocioResumenResponse.de(mesa.getNegocio()));

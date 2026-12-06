@@ -161,12 +161,19 @@ public class MesasPersonalService {
             }
         }
         Instant ahora = reloj.instant();
+        // Quien no estaba confirmado y ya había pedido: esos pedidos estaban retenidos y llegan ahora a la cocina.
+        boolean liberaPedidos = pedidos.stream()
+                .filter(id -> !deLaSesion.get(id).confirmado())
+                .anyMatch(id -> !this.pedidos.findByIdComensalAndEstado(id, EstadoPedido.RECIBIDO).isEmpty());
         pedidos.forEach(id -> deLaSesion.get(id).confirmar(usuario.id(), ahora));
         llamados.personasConfirmadas(pedidos);
         sesion.registrarActividad(ahora);
         avisos.publishEvent(new AvisoTiempoReal.CambioEnMesa(sesion.getIdNegocio(), sesion.getId()));
         // Sus pedidos retenidos llegan ahora a la cocina.
         avisos.publishEvent(new AvisoTiempoReal.CambioEnCocina(sesion.getIdNegocio(), sesion.getId()));
+        if (liberaPedidos) {
+            avisos.publishEvent(new AvisoPush(sesion.getIdNegocio(), sesion.getId(), AvisoPush.Tipo.PEDIDO_NUEVO));
+        }
         return respuesta(usuario, sesion);
     }
 

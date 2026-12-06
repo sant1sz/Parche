@@ -254,6 +254,7 @@ public class PedidosComensalService {
         // La cocina lo ve ya si el comensal está confirmado; si no, cuando el mesero lo confirme.
         if (comensales.findById(actual.idComensal()).map(Comensal::confirmado).orElse(false)) {
             avisos.publishEvent(new AvisoTiempoReal.CambioEnCocina(actual.idNegocio(), actual.idSesion()));
+            avisos.publishEvent(new AvisoPush(actual.idNegocio(), actual.idSesion(), AvisoPush.Tipo.PEDIDO_NUEVO));
         }
         avisarCambio(actual);
         return vista(actual);

@@ -226,6 +226,7 @@ public class MeseroService {
         sesion.registrarActividad(ahora);
         avisos.publishEvent(new AvisoTiempoReal.CambioEnMesa(sesion.getIdNegocio(), sesion.getId()));
         avisos.publishEvent(new AvisoTiempoReal.CambioEnCocina(sesion.getIdNegocio(), sesion.getId()));
+        avisos.publishEvent(new AvisoPush(sesion.getIdNegocio(), sesion.getId(), AvisoPush.Tipo.PEDIDO_NUEVO));
         return mesasPersonal.mesa(usuario, sesion.getId());
     }
 

@@ -52,7 +52,9 @@ class GetSoloLecturaTest extends IntegracionTest {
             "/api/personal/saldos",
             "/api/personal/wifi",
             "/api/comensal/wifi",
-            "/api/negocio/wifi");
+            "/api/negocio/wifi",
+            // La clave pública VAPID para suscribirse a las notificaciones: solo lee la configuración.
+            "/api/personal/push/clave");
 
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
