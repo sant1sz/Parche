@@ -15,6 +15,7 @@ Decisiones tomadas para bloques futuros. Cuando un punto se implemente, se borra
     - Dependencias con vulnerabilidades conocidas: Dependabot y `npm audit` en el CI ya están; falta OWASP Dependency-Check para Maven (necesita una clave de la API de NVD, como secreto del repositorio).
     - Cabeceras de seguridad (CSP y las demás).
     - Ningún secreto en el repositorio, incluido el historial.
+    - Notificaciones push al salir con la red lenta: "Salir" espera a lo sumo 3 s el DELETE de la suscripción. Si no alcanza, el servidor la conserva y ese celular sigue recibiendo los avisos de quien salió hasta que se vuelva a abrir el inicio con una sesión (la suscripción pasa a esa persona) o pasen 30 días sin abrir la app. Opciones: reintentar el DELETE al volver a abrir la app sin sesión, o mandar el endpoint en `POST /api/auth/salir` para que el backend la borre en la misma petición.
   - Carga:
     - k6 con un café lleno: 20 mesas de 4 personas, más el mesero y la cocina en vivo.
     - Después, subir la carga hasta encontrar el límite.
