@@ -271,6 +271,7 @@ public class CuentaService {
         cubrir(pago, solicitud.comensales());
         sesion.registrarActividad(reloj.instant());
         avisarCambio(sesion);
+        avisos.publishEvent(new AvisoPush(sesion.getIdNegocio(), sesion.getId(), AvisoPush.Tipo.PAGO_POR_CONFIRMAR));
     }
 
     /** Quien entró a la mesa y el mesero no ha confirmado no pide la cuenta ni avisa pagos. */
