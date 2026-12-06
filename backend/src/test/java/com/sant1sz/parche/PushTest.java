@@ -212,7 +212,7 @@ class PushTest {
 
             assertThat(post("/api/personal/push/prueba", mesero, endpoint(celular))).isEqualTo(204);
             Recibido prueba = SERVICIO.esperar(celular, PRONTO);
-            assertThat(prueba.mensaje()).containsEntry("titulo", "Parche").containsEntry("cuerpo", "Así te llegan los avisos.");
+            assertThat(prueba.mensaje()).containsEntry("titulo", "Prueba").containsEntry("cuerpo", "Así te llegan los avisos.");
             assertThat(post("/api/personal/push/prueba", mesero, endpoint(ajeno))).isEqualTo(409);
             SERVICIO.nadaPara(ajeno, UN_RATO);
         }

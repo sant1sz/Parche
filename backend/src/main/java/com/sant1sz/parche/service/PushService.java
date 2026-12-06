@@ -154,7 +154,7 @@ public class PushService implements DisposableBean {
                 .findFirst()
                 .orElseThrow(() -> new ConflictoException("SIN_NOTIFICACIONES",
                         "Las notificaciones no están activas en este dispositivo. Actívalas otra vez."));
-        Mensaje prueba = new Mensaje("Parche", "Así te llegan los avisos.", "prueba", "/personal", true, Duration.ofMinutes(5));
+        Mensaje prueba = new Mensaje("Prueba", "Así te llegan los avisos.", "prueba", "/personal", true, Duration.ofMinutes(5));
         encolar(() -> enviar(suscripcion, prueba).join());
     }
 
