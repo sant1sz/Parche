@@ -134,6 +134,23 @@ Este es un primer sistema, pequeño a propósito: colores en dos temas, tipograf
   - Mientras está oculta, en su lugar queda un enlace discreto, "Instalar en el celular" (`small` `ink-muted`, subrayado, con el ícono de descarga y 44 px de alto), que la vuelve a mostrar. Con la app instalada, o en un navegador que no la puede instalar, no aparece ni la tarjeta ni el enlace.
 - **Sin conexión.** Si una pantalla del personal no carga por falta de internet, el service worker muestra una página mínima en `noche`: el logotipo, "Sin conexión" en `title`, "Parche necesita internet para mostrar las mesas y la cocina. Revisa el Wi-Fi o los datos del celular." en `body` y "Intentar de nuevo" en `accent`, la única acción.
 
+## Notificaciones
+
+- Para que el personal se entere con el celular bloqueado. Cada persona las activa en su dispositivo; nadie las recibe sin activarlas. El mesero recibe lo de las mesas, la cocina los pedidos y el dueño ambos.
+- **Lo que dice una notificación:** el título es la mesa ("Mesa 4") y el texto, qué pasó: "Llamado al mesero", "Siguen esperando al mesero", "Alguien espera confirmación", "Pago por confirmar" o "Pedido nuevo". Nunca nombres ni montos: se ve en la pantalla bloqueada. Con el ícono de la app. Una nueva de la misma mesa y el mismo tipo reemplaza a la anterior (el recordatorio reemplaza al llamado). Al tocarla se abre "Mesas abiertas" o la cocina.
+- **"Notificaciones"** es una tarjeta en el inicio del personal, debajo de "Parche en tu celular" (o en su lugar), con borde `line` y `radius-lg`, como ella. "Notificaciones" en `heading` y, en `body` `ink-muted`, lo que le llega a esa persona:
+  - mesero: "Te avisamos los llamados, quién espera confirmación y los pagos por confirmar, aunque tengas el celular bloqueado."
+  - cocina: "Te avisamos cada pedido nuevo, aunque la pantalla esté apagada."
+  - dueño: "Recibes en este celular lo del mesero y lo de la cocina. Actívalas solo si las quieres."
+- **Estados de la tarjeta:**
+  - Sin activar: "Activar notificaciones" (`surface`, con el ícono de la campana). El navegador pide permiso solo después de ese toque, nunca al abrir la pantalla.
+  - En el iPhone sin la app instalada (Safari no las permite en una pestaña): "En el iPhone llegan con Parche instalada. Agrégala a inicio y actívalas desde ahí." Sin botón.
+  - Bloqueadas: con el ícono de la campana tachada, "Las notificaciones están bloqueadas para Parche." y cómo desbloquearlas: en el iPhone, "Actívalas en Ajustes > Notificaciones > Parche."; en Android, "Actívalas en los ajustes del sitio, en el candado junto a la dirección, o en Ajustes > Apps > Parche > Notificaciones."
+  - Activas: con el ícono de la campana, "Activas en este celular." en `body` `ink`, "Probar" (`surface`) y "Desactivar" (texto `ink-muted`). Después de "Probar", en `small` `ink-muted` y como `role="status"`: "Enviamos una de prueba. Debe llegar en unos segundos."
+  - Un error al activar va debajo, en `small` `danger` con ícono.
+- Si el servidor no tiene las notificaciones configuradas, o el navegador no las soporta, la tarjeta no aparece.
+- **Al salir** de la app en un dispositivo, sus notificaciones se desactivan: el celular de otra persona no sigue recibiendo los avisos de quien salió.
+
 ## Acciones en listas del personal
 
 - En las vistas del personal con varios elementos en la misma pantalla (por ejemplo, las mesas abiertas), `accent` no alcanza: es una sola acción principal por pantalla.

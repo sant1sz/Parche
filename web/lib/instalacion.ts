@@ -118,3 +118,9 @@ export function mostrarInvitacion() {
   }
   recalcular();
 }
+
+/** Si la app está instalada y si es un iPhone o iPad (para la tarjeta "Notificaciones"). */
+export function dispositivo(): { instalada: boolean; ios: boolean } {
+  iniciarInstalacion();
+  return { instalada, ios };
+}

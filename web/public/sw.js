@@ -5,6 +5,8 @@
 // - Solo guarda archivos que no cambian: /_next/static/* (llevan un hash en el nombre) y /iconos/.
 // - Nunca toca /api/: ni los datos de las mesas, ni el canal en vivo, ni la cuenta. Tampoco guarda las
 //   pantallas: siempre se piden a la red. Si no hay red, muestra la página "Sin conexión".
+// - Muestra las notificaciones push del personal (docs/diseno, "Notificaciones") y, al tocarlas, abre la
+//   pantalla que dicen, solo dentro de /personal.
 // - Una versión nueva de este archivo reemplaza a la anterior de una vez (skipWaiting y clients.claim):
 //   como no guarda pantallas ni datos, no hay versiones viejas que mezclar.
 
@@ -91,6 +93,45 @@ async function purgar() {
   await Promise.all(vigentes.slice(MAXIMO_DE_ARCHIVOS).map(({ peticion }) => cache.delete(peticion)));
 }
 
+const ICONO_NOTIFICACION = "/iconos/icono-192.png";
+const RUTA_INICIO = "/personal";
+
+/** La ruta que abre una notificación: solo pantallas del personal; cualquier otra cosa, el inicio. */
+function rutaAbrir(abrir) {
+  if (typeof abrir !== "string" || !abrir.startsWith("/")) return RUTA_INICIO;
+  const direccion = new URL(abrir, "https://parche.invalid");
+  const ruta = direccion.pathname;
+  if (direccion.origin !== "https://parche.invalid" || (ruta !== "/personal" && !ruta.startsWith("/personal/"))) return RUTA_INICIO;
+  return ruta;
+}
+
+/**
+ * La notificación para un mensaje del servidor ({titulo, cuerpo, etiqueta, abrir}). Sin cuerpo legible
+ * igual se muestra una (el navegador lo exige con userVisibleOnly), genérica.
+ */
+function notificacionDe(texto) {
+  let datos = {};
+  try {
+    datos = JSON.parse(texto ?? "") ?? {};
+  } catch {
+    // Mensaje ilegible: la genérica.
+  }
+  const cadena = (valor) => (typeof valor === "string" && valor.length > 0 ? valor : null);
+  const etiqueta = cadena(datos.etiqueta);
+  return {
+    titulo: cadena(datos.titulo) ?? "Parche",
+    opciones: {
+      body: cadena(datos.cuerpo) ?? "Tienes un aviso nuevo.",
+      icon: ICONO_NOTIFICACION,
+      badge: ICONO_NOTIFICACION,
+      lang: "es-CO",
+      // La misma mesa y el mismo tipo reemplazan a la anterior, y vuelven a sonar.
+      ...(etiqueta ? { tag: etiqueta, renotify: true } : {}),
+      data: { abrir: rutaAbrir(datos.abrir) },
+    },
+  };
+}
+
 self.addEventListener("install", (evento) => {
   evento.waitUntil(renovarSinConexion().then(() => self.skipWaiting()));
 });
@@ -148,4 +189,48 @@ self.addEventListener("fetch", (evento) => {
     );
   }
   // "ninguna": sin respondWith, el navegador la hace como si no hubiera service worker.
+});
+
+self.addEventListener("push", (evento) => {
+  const { titulo, opciones } = notificacionDe(evento.data?.text());
+  evento.waitUntil(self.registration.showNotification(titulo, opciones));
+});
+
+self.addEventListener("notificationclick", (evento) => {
+  evento.notification.close();
+  const ruta = rutaAbrir(evento.notification.data?.abrir);
+  evento.waitUntil(
+    (async () => {
+      // Si la app ya está abierta, se usa esa ventana en vez de abrir otra.
+      const abiertas = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const delPersonal = abiertas.find((cliente) => {
+        const camino = new URL(cliente.url).pathname;
+        return camino === "/personal" || camino.startsWith("/personal/");
+      });
+      if (delPersonal) {
+        const enfocada = await delPersonal.focus();
+        if (new URL(enfocada.url).pathname !== ruta) await enfocada.navigate(ruta).catch(() => undefined);
+        return;
+      }
+      await self.clients.openWindow(ruta);
+    })(),
+  );
+});
+
+// El navegador cambió la suscripción (venció o la renovó): se suscribe otra vez con la misma clave y se
+// le avisa al servidor. Si no se puede, el servidor la borra cuando el servicio de push diga que no existe.
+self.addEventListener("pushsubscriptionchange", (evento) => {
+  const clave = evento.oldSubscription?.options?.applicationServerKey;
+  if (!clave) return;
+  evento.waitUntil(
+    (async () => {
+      const nueva = evento.newSubscription ?? (await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: clave }));
+      await fetch("/api/personal/push", {
+        method: "PUT",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(nueva.toJSON()),
+      });
+    })().catch(() => undefined),
+  );
 });
